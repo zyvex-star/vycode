@@ -31,6 +31,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
@@ -170,7 +172,11 @@ fun Main() {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                0 -> Home(root, dir, { dir = it }, { f -> file = f; code = f.readText(); preview = false; tab = 2 }) { gone ->
+                0 -> Home(root, dir, { dir = it }, { f ->
+                    val text = if (f.length() > 1_000_000) null else runCatching { f.readText() }.getOrNull()
+                    if (text == null || '\u0000' in text) Toast.makeText(ctx, "File terlalu besar atau bukan teks", Toast.LENGTH_SHORT).show()
+                    else { file = f; code = text; preview = false; tab = 2 }
+                }) { gone ->
                     if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
                     if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
                 }
@@ -203,7 +209,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.2.0")
+                    Item({ Logo(48) }, "Vycode", "v2.3.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -266,11 +272,25 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
     var error by remember { mutableStateOf("") }
     val files = remember(dir, version) { dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) }
     var query by remember(dir) { mutableStateOf("") }
-    BackHandler(dir != root) { go(dir.parentFile!!) }
+    val ctx = LocalContext.current
+    val hp = File("/storage/emulated/0")
+    val inHp = dir.path.startsWith(hp.path)
+    val base = if (inHp) hp else root
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) { go(hp); version++ }
+        else Toast.makeText(ctx, "Izin penyimpanan ditolak. Aktifkan di Setelan > Aplikasi.", Toast.LENGTH_LONG).show()
+    }
+    BackHandler(dir != base) { go(dir.parentFile!!) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp)) }
-            if (dir == root) T("Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
+            Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
+                Pill("Proyek Saya", Modifier.weight(1f), !inHp) { go(root) }
+                Pill("Folder HP", Modifier.weight(1f), inHp) {
+                    ask.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                }
+            }
+            if (dir == base) T(if (inHp) "Penyimpanan HP" else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
             if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
@@ -313,7 +333,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
         dismissButton = { T("Batal", color = Muted, m = Modifier.tap { form = false }.padding(12.dp)) })
     doomed?.let { f ->
         AlertDialog(onDismissRequest = { doomed = null }, containerColor = Panel,
-            title = { T("Hapus ${f.name}?", 18, bold = true) }, text = { T("Tidak bisa dibatalkan.", color = Muted) },
+            title = { T("Hapus ${f.name}?", 18, bold = true) }, text = { T(if (f.isDirectory) "Folder dan SELURUH isinya akan dihapus permanen." else "File akan dihapus permanen.", color = Muted) },
             confirmButton = { T("Hapus", color = Orange, bold = true, m = Modifier.tap { f.deleteRecursively(); removed(f); doomed = null; version++ }.padding(12.dp)) },
             dismissButton = { T("Batal", color = Muted, m = Modifier.tap { doomed = null }.padding(12.dp)) })
     }

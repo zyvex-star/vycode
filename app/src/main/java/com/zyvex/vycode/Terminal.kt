@@ -89,8 +89,9 @@ object Shell {
                 val fs = File(ctx.filesDir, "alpine")
                 install(ctx, fs)
                 File(fs, "root/projects").mkdirs()
+                File(fs, "root/hp").mkdirs()
                 val p = proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
-                    "-b", "${projects.path}:/root/projects", "-w", "/root/projects", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
+                    "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", "/root/projects", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
                     "TERM=dumb", "PS1=vycode:\\w\\$ ",
                     PATHS, "/usr/bin/script", "-qfc", "/bin/sh -i", "/dev/null"))
                 proc = p
