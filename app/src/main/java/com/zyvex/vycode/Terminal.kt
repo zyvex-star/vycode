@@ -169,6 +169,7 @@ exec "${'$'}B" "${'$'}@"
 class Bridge2(private val ctx: Context, private val web: android.webkit.WebView, private val projects: File, private val font: Int) {
     private val main = Handler(Looper.getMainLooper())
     @android.webkit.JavascriptInterface fun size() = font
+    @android.webkit.JavascriptInterface fun options() = org.json.JSONObject().put("blink", Options.blink).put("scrollback", Options.scrollback).put("keys", Options.termKeys).toString()
     @android.webkit.JavascriptInterface fun input(s: String) = Shell.write(s)
     @android.webkit.JavascriptInterface fun resize(c: Int, r: Int) { main.post { Shell.resize(ctx, c, r) } }
     @android.webkit.JavascriptInterface fun ready(c: Int, r: Int) {

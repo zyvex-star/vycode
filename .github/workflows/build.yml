@@ -17,6 +17,8 @@ jobs:
         with: { gradle-version: '8.9' }
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk VycodeStudio.apk
-      - run: gh release create "build-${{ github.run_number }}" VycodeStudio.apk --title "Vycode 1.0.0 (build ${{ github.run_number }})" --notes "APK Vycode 1.0.0" --latest
+      - run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          gh release create "v$V-build.${{ github.run_number }}" VycodeStudio.apk --title "Vycode $V" --notes "APK Vycode $V" --latest
         env:
           GH_TOKEN: ${{ github.token }}

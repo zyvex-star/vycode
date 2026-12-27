@@ -2,7 +2,8 @@
 <style>*{-webkit-tap-highlight-color:transparent}body{margin:0;position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;background:#000}
 #t{flex:1;min-height:0;padding:4px}#k{display:flex;overflow-x:auto;background:#17171a;flex:none}#k b{padding:11px 14px;color:#fff;font:14px monospace}#k b.on{color:#ff7a00}</style></head><body>
 <div id="t"></div><div id="k"></div><script src="xterm/xterm.js"></script><script src="xterm/addon-fit.js"></script><script>
-var term=new Terminal({fontSize:App.size(),cursorBlink:true,scrollback:3000}),fit=new FitAddon.FitAddon(),ctrl=false,timer
+var o=JSON.parse(App.options());if(!o.keys)k.style.display="none"
+var term=new Terminal({fontSize:App.size(),cursorBlink:o.blink,scrollback:o.scrollback}),fit=new FitAddon.FitAddon(),ctrl=false,timer
 term.loadAddon(fit);term.open(t);fit.fit()
 function send(d){if(ctrl&&d.length==1){d=String.fromCharCode(d.toUpperCase().charCodeAt(0)&31);toggle()}App.input(d)}
 term.onData(send)

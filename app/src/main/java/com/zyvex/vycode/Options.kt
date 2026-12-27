@@ -16,14 +16,32 @@ object Options {
     var tab by mutableIntStateOf(4)
     var wrap by mutableStateOf(false)
     var complete by mutableStateOf(true)
+    var activeLine by mutableStateOf(true)
+    var invisibles by mutableStateOf(false)
+    var guides by mutableStateOf(true)
+    var pairs by mutableStateOf(true)
+    var editorKeys by mutableStateOf(true)
+    var termKeys by mutableStateOf(true)
+    var blink by mutableStateOf(true)
+    var scrollback by mutableIntStateOf(3000)
+    var awake by mutableStateOf(false)
+    var hidden by mutableStateOf(true)
 
     fun load(c: Context) = c.getSharedPreferences("vycode", 0).let {
         accent = it.getInt("accent", 0); theme = it.getInt("theme", 0); tab = it.getInt("tab", 4)
         wrap = it.getBoolean("wrap", false); complete = it.getBoolean("complete", true)
+        activeLine = it.getBoolean("activeLine", true); invisibles = it.getBoolean("invisibles", false)
+        guides = it.getBoolean("guides", true); pairs = it.getBoolean("pairs", true)
+        editorKeys = it.getBoolean("editorKeys", true); termKeys = it.getBoolean("termKeys", true)
+        blink = it.getBoolean("blink", true); scrollback = it.getInt("scrollback", 3000)
+        awake = it.getBoolean("awake", false); hidden = it.getBoolean("hidden", true)
     }
 
     fun save(c: Context) = c.getSharedPreferences("vycode", 0).edit().putInt("accent", accent).putInt("theme", theme)
-        .putInt("tab", tab).putBoolean("wrap", wrap).putBoolean("complete", complete).apply()
+        .putInt("tab", tab).putBoolean("wrap", wrap).putBoolean("complete", complete)
+        .putBoolean("activeLine", activeLine).putBoolean("invisibles", invisibles).putBoolean("guides", guides).putBoolean("pairs", pairs)
+        .putBoolean("editorKeys", editorKeys).putBoolean("termKeys", termKeys).putBoolean("blink", blink).putInt("scrollback", scrollback)
+        .putBoolean("awake", awake).putBoolean("hidden", hidden).apply()
 }
 
 @Composable
@@ -36,6 +54,23 @@ fun MoreSettings() {
     Dropdown("Lebar Tab", listOf("2 spasi", "4 spasi"), if (Options.tab == 2) 0 else 1) { Options.tab = if (it == 0) 2 else 4; save() }
     Toggle("Bungkus Baris Panjang", Options.wrap) { Options.wrap = !Options.wrap; save() }
     Toggle("Saran Kode Otomatis", Options.complete) { Options.complete = !Options.complete; save() }
+    T("Tampilan Editor", bold = true, m = Modifier.padding(16.dp))
+    Toggle("Sorot Baris Aktif", Options.activeLine) { Options.activeLine = !Options.activeLine; save() }
+    Toggle("Garis Panduan Indentasi", Options.guides) { Options.guides = !Options.guides; save() }
+    Toggle("Tampilkan Spasi & Tab", Options.invisibles) { Options.invisibles = !Options.invisibles; save() }
+    Toggle("Kurung & Tag Otomatis", Options.pairs) { Options.pairs = !Options.pairs; save() }
+    Toggle("Tombol Simbol Editor", Options.editorKeys) { Options.editorKeys = !Options.editorKeys; save() }
+    T("Opsi Terminal", bold = true, m = Modifier.padding(16.dp))
+    Toggle("Tombol Bantu Terminal", Options.termKeys) { Options.termKeys = !Options.termKeys; save() }
+    Toggle("Kursor Berkedip", Options.blink) { Options.blink = !Options.blink; save() }
+    val lines = listOf(1000, 3000, 10000)
+    Dropdown("Riwayat Gulir", lines.map { "$it baris" }, lines.indexOf(Options.scrollback)) { Options.scrollback = lines[it]; save() }
+    T("Umum", bold = true, m = Modifier.padding(16.dp))
+    Toggle("Layar Tetap Menyala", Options.awake) { Options.awake = !Options.awake; save() }
+    Toggle("Tampilkan File Tersembunyi", Options.hidden) { Options.hidden = !Options.hidden; save() }
+    Setting("Cek Pembaruan", "Buka") {
+        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/zyvex-star/vycode/releases/latest"))) }
+    }
     AiSettings()
     T("Data", bold = true, m = Modifier.padding(16.dp))
     Setting("Hapus API Key AI", "Hapus") {

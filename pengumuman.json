@@ -1,19 +1,16 @@
 {
-  "id": "1.0.0-r2",
-  "judul": "Vycode 1.0.0",
+  "id": "1.1.0",
+  "judul": "Vycode 1.1.0",
   "isi": "Ringkasan perubahan terbaru.",
   "tambah": [
-    "Editor dengan pohon folder dan banyak tab",
-    "Terminal dengan Node.js, npm, dan perintah vyd",
-    "Tab AI (Cakra) dengan banyak provider",
-    "Akses folder HP, ZIP, Git, dan preview localhost",
+    "Pengaturan tampilan editor dan terminal",
+    "Layar tetap menyala dan file tersembunyi",
+    "Tombol cek pembaruan",
     "Pilihan dropdown di Pengaturan"
   ],
   "perbaiki": [
-    "Area editor yang tidak muncul",
-    "Pemasangan paket terminal yang gagal",
-    "Pilihan AI dipindah ke Pengaturan",
-    "Karsa: masih dalam perbaikan"
+    "Nomor versi di aplikasi mengikuti APK",
+    "Gambar website tidak lagi gepeng"
   ],
   "link": "https://github.com/zyvex-star/vycode/releases/latest"
 }

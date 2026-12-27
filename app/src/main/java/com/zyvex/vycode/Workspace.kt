@@ -24,7 +24,7 @@ fun Explorer(root: File, active: File?, open: (File) -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var folder by remember { mutableStateOf<Boolean?>(null) }
     var name by remember { mutableStateOf("") }
-    fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty()
+    fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty().filter { Options.hidden || !it.name.startsWith(".") }
         .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
         .flatMap { listOf(it to depth) + if (it.isDirectory && it.path in expanded) tree(it, depth + 1) else emptyList() }
     val nodes = remember(root, version, expanded.toList()) { tree(root, 0) }

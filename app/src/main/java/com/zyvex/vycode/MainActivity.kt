@@ -53,6 +53,9 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun tabSize() = Options.tab
     @android.webkit.JavascriptInterface fun wrap() = Options.wrap
     @android.webkit.JavascriptInterface fun complete() = Options.complete
+    @android.webkit.JavascriptInterface fun extra() = org.json.JSONObject().put("highlightActiveLine", Options.activeLine).put("showInvisibles", Options.invisibles)
+        .put("displayIndentGuides", Options.guides).put("behavioursEnabled", Options.pairs).toString()
+    @android.webkit.JavascriptInterface fun keys() = Options.editorKeys
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
@@ -97,6 +100,8 @@ fun App() {
     val prefs = LocalContext.current.getSharedPreferences("vycode", 0)
     val ctx = LocalContext.current
     remember { Options.load(ctx) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    SideEffect { view.keepScreenOn = Options.awake }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
@@ -246,7 +251,7 @@ fun Main() {
                 5 -> AiScreen(root, dir)
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v1.0.0")
+                    Item({ Logo(48) }, "Vycode", "v" + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName)
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Dropdown("Tema", listOf("Gelap", "Terang"), if (dark) 0 else 1) { dark = it == 0 }
                                         Dropdown("Ukuran Font", listOf(12, 14, 16, 18, 20).map { "${it}px" }, (size - 12) / 2) { size = 12 + it * 2 }
@@ -344,7 +349,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
     var choose by remember { mutableStateOf<File?>(null) }
     var target by remember(dir) { mutableStateOf(dir) }
     if (!target.isDirectory) target = dir
-    fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty()
+    fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty().filter { Options.hidden || !it.name.startsWith(".") }
         .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
         .flatMap { listOf(it to depth) + if (it.isDirectory && it.path in expanded) tree(it, depth + 1) else emptyList() }
     val nodes = remember(dir, version, expanded.toList()) { tree(dir, 0) }

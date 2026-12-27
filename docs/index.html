@@ -23,7 +23,7 @@ footer{padding:36px 22px;text-align:center;color:var(--mut);font-size:14px}
 <main>
 <section class="hero"><h1>Ngoding langsung dari HP Android.</h1>
 <p>Vycode menyatukan editor, pohon folder, dan terminal dalam satu aplikasi. Kodenya terbuka di GitHub.</p>
-<div class="row"><a class="btn main" href="https://github.com/zyvex-star/vycode/releases/latest/download/VycodeStudio.apk">Unduh APK v1.0.0</a><a class="btn" href="https://github.com/zyvex-star/vycode/releases">Lihat rilis di GitHub</a></div>
+<div class="row"><a class="btn main" href="https://github.com/zyvex-star/vycode/releases/latest/download/VycodeStudio.apk">Unduh APK <span id="ver"></span></a><a class="btn" href="https://github.com/zyvex-star/vycode/releases">Lihat rilis di GitHub</a></div>
 <div class="shots"><img src="beranda.webp" width="720" height="1440" alt="Daftar file proyek di Vycode"><img src="terminal.webp" width="720" height="1440" alt="Terminal Vycode yang siap dipakai"></div></section>
 <section id="fitur"><h2>Isi aplikasinya</h2><dl>
 <dt>Editor</dt><dd>Mesin Ace dengan pewarnaan sintaks, saran kode, banyak tab, dan struktur HTML instan lewat <code>!</code> lalu Enter.</dd>
@@ -39,4 +39,8 @@ footer{padding:36px 22px;text-align:center;color:var(--mut);font-size:14px}
 <section id="syarat"><h2>Yang perlu disiapkan</h2><dl>
 <dt>Android</dt><dd>Versi 7.0 ke atas.</dd><dt>Prosesor</dt><dd>Terminal dan AI membutuhkan HP arm64.</dd>
 <dt>Internet</dt><dd>Diperlukan saat pertama kali menyiapkan terminal, memasang paket, dan memakai AI.</dd></dl></section>
-</main><footer>Vycode oleh Zyvex Dev</footer></body></html>
+</main><footer>Vycode oleh Zyvex Dev</footer><script>
+fetch("https://api.github.com/repos/zyvex-star/vycode/releases/latest").then(function(r){return r.ok?r.json():null}).then(function(d){
+  var m=d&&/^v(\d+\.\d+\.\d+)/.exec(d.tag_name);if(m)document.getElementById("ver").textContent="v"+m[1]
+}).catch(function(){})
+</script></body></html>
