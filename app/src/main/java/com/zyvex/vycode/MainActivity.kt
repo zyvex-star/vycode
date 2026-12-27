@@ -25,6 +25,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 var dark by mutableStateOf(true)
 val Orange = Color(0xFFFF7A00)
@@ -109,27 +118,6 @@ fun Intro(i: Int, go: (Int) -> Unit) {
     }
 }
 
-val sample = """<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vycode</title>
-  <style>
-    * { -webkit-tap-highlight-color: transparent; }
-    body { background:#0b0b0d; color:#fff; font-family:sans-serif; text-align:center; padding-top:25vh }
-    h1 { font-size:40px; margin:0 }
-    button { background:#ff7a00; border:0; border-radius:30px; padding:14px 24px }
-  </style>
-</head>
-<body>
-  <h1>Vycode</h1>
-  <p>Code. Edit. Build.</p>
-  <p>Editor kode terbaik di Android.</p>
-  <button>Mulai Sekarang</button>
-</body>
-</html>"""
-
 val highlight = VisualTransformation { src ->
     val out = buildAnnotatedString {
         append(src.text)
@@ -142,45 +130,74 @@ val highlight = VisualTransformation { src ->
 }
 
 @Composable
-fun Header(title: String, action: ImageVector? = null, onAction: () -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(title, 18, bold = true, m = Modifier.weight(1f))
-        if (action != null) Ic(action, m = Modifier.tap(onAction))
-    }
-
-@Composable
 fun Main() {
+    val ctx = LocalContext.current
+    val p = remember { ctx.getSharedPreferences("vycode", 0) }
+    val root = remember { File(ctx.filesDir, "projects").apply { mkdirs() }.canonicalFile }
     var tab by remember { mutableIntStateOf(0) }
-    var code by remember { mutableStateOf(sample) }
-    var editing by remember { mutableStateOf(true) }
-    var lines by remember { mutableStateOf(true) }
-    var size by remember { mutableIntStateOf(13) }
+    var dir by remember { mutableStateOf(root) }
+    var file by remember { mutableStateOf<File?>(null) }
+    var code by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf(false) }
+    var lines by remember { mutableStateOf(p.getBoolean("lines", true)) }
+    var color by remember { mutableStateOf(p.getBoolean("color", true)) }
+    var auto by remember { mutableStateOf(p.getBoolean("auto", true)) }
+    var size by remember { mutableIntStateOf(p.getInt("size", 14)) }
+    var term by remember { mutableIntStateOf(p.getInt("term", 12)) }
+    var font by remember { mutableIntStateOf(p.getInt("font", 0)) }
+    remember { dark = p.getBoolean("dark", true) }
+    LaunchedEffect(dark, lines, color, auto, size, term, font) {
+        p.edit().putBoolean("dark", dark).putBoolean("lines", lines).putBoolean("color", color)
+            .putBoolean("auto", auto).putInt("size", size).putInt("term", term).putInt("font", font).apply()
+    }
+    var log by remember { mutableStateOf("") }
+    var cwd by remember { mutableStateOf(root) }
+
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                0 -> Home { editing = true; tab = 2 }
-                1 -> Terminal()
-                2 -> Column {
-                    Header(if (editing) "index.html" else "http://localhost:5173", if (editing) Icons.Outlined.PlayArrow else Icons.Outlined.Code) { editing = !editing }
-                    if (editing) Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                        val style = TextStyle(color = Fg, fontSize = size.sp, fontFamily = FontFamily.Monospace, lineHeight = (size * 1.6).sp)
-                        if (lines) Text((1..code.lines().size).joinToString("\n"), Modifier.padding(end = 12.dp), style = style.copy(color = Muted))
-                        Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                            BasicTextField(code, { code = it }, textStyle = style, cursorBrush = SolidColor(Orange), visualTransformation = highlight)
+                0 -> Home(root, dir, { dir = it }, { f -> file = f; code = f.readText(); preview = false; tab = 2 }) { gone ->
+                    if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
+                    if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
+                }
+                1 -> Terminal(root, cwd, { cwd = it }, log, { log = it }, term)
+                2 -> {
+                    val f = file
+                    if (f == null) Empty("Belum ada file dibuka.\nBuat atau pilih file di Beranda.")
+                    else Column {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            T(f.name, 18, bold = true, m = Modifier.weight(1f))
+                            if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
+                            Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
                         }
-                    } else AndroidView({ WebView(it) }, Modifier.fillMaxSize()) { it.loadDataWithBaseURL(null, code, "text/html", "UTF-8", null) }
+                        if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
+                            it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else "text/plain", "UTF-8", null)
+                        } else Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
+                            val family = listOf(FontFamily.Monospace, FontFamily.SansSerif, FontFamily.Serif)[font]
+                            val style = TextStyle(color = Fg, fontSize = size.sp, fontFamily = family, lineHeight = (size * 1.6).sp)
+                            if (lines) Text((1..code.count { it == '\n' } + 1).joinToString("\n"), Modifier.padding(end = 12.dp), style = style.copy(color = Muted))
+                            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                                BasicTextField(code, { code = it; if (auto) f.writeText(it) }, Modifier.widthIn(min = 280.dp).heightIn(min = 400.dp), textStyle = style,
+                                    cursorBrush = SolidColor(Orange), visualTransformation = if (color) highlight else VisualTransformation.None)
+                            }
+                        }
+                    }
                 }
-                3 -> Column {
-                    Header("Git")
-                    T("Belum ada repositori yang terhubung.", color = Muted, m = Modifier.padding(16.dp))
-                }
+                3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v1.0.0")
+                    Item({ Logo(48) }, "Vycode", "v1.1.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
-                    Setting("Ukuran Font", "${size}px") { size = if (size >= 18) 12 else size + 1 }
-                    Setting("Line Numbers", if (lines) "Aktif" else "Mati") { lines = !lines }
+                    Setting("Font", listOf("Monospace", "Sans", "Serif")[font]) { font = (font + 1) % 3 }
+                    Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
+                    T("Editor", bold = true, m = Modifier.padding(16.dp))
+                    Toggle("Line Numbers", lines) { lines = !lines }
+                    Toggle("Warna Sintaks", color) { color = !color }
+                    Toggle("Auto Save", auto) { auto = !auto }
+                    T("Terminal", bold = true, m = Modifier.padding(16.dp))
+                    Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
+                    Setting("Bersihkan Riwayat", "Hapus") { log = "" }
                 }
             }
         }
@@ -188,18 +205,24 @@ fun Main() {
             listOf("Beranda" to Icons.Outlined.Home, "Terminal" to Icons.Outlined.Terminal, "Preview" to Icons.Outlined.Visibility,
                 "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { i, (name, icon) ->
                 val c = if (tab == i) Orange else Muted
-                Column(Modifier.weight(1f).tap { tab = i; if (i == 2) editing = true }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
+                Column(Modifier.weight(1f).tap { tab = i }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
             }
         }
     }
 }
 
 @Composable
-fun Item(lead: @Composable () -> Unit, title: String, sub: String, onClick: () -> Unit = {}) =
+fun Empty(text: String) = Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { T(text, color = Muted, center = true) }
+
+@Composable
+fun Header(title: String) = T(title, 18, bold = true, m = Modifier.padding(16.dp))
+
+@Composable
+fun Item(lead: @Composable () -> Unit, title: String, sub: String, onClick: () -> Unit = {}, onDelete: (() -> Unit)? = null) =
     Row(Modifier.fillMaxWidth().tap(onClick).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         lead()
         Column(Modifier.padding(start = 16.dp).weight(1f)) { T(title); T(sub, 11, Muted) }
-        T("›", 20, Muted)
+        if (onDelete != null) Ic(Icons.Outlined.Delete, Muted, m = Modifier.tap(onDelete))
     }
 
 @Composable
@@ -209,39 +232,117 @@ fun Setting(name: String, value: String, onClick: () -> Unit) =
     }
 
 @Composable
-fun Home(open: () -> Unit) {
+fun Toggle(name: String, on: Boolean, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().background(Panel).tap(onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(name, m = Modifier.weight(1f))
+        Box(Modifier.size(40.dp, 22.dp).clip(CircleShape).background(if (on) Orange else Muted).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+
+@Composable
+fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, removed: (File) -> Unit) {
+    var version by remember { mutableIntStateOf(0) }
+    var form by remember { mutableStateOf(false) }
+    var doomed by remember { mutableStateOf<File?>(null) }
+    var name by remember { mutableStateOf("") }
+    var folder by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val files = remember(dir, version) { dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) }
+    BackHandler(dir != root) { go(dir.parentFile!!) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp)) }
-            T("Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
-            listOf("my-website", "android-app", "scripts").forEach {
-                Item({ Ic(Icons.Outlined.Folder, Orange, 34) }, it, "/Download/$it")
-            }
-            listOf(Triple("index.html", "2.4 KB", 0xFFE44D26), Triple("main.js", "1.8 KB", 0xFFF0B90B), Triple("style.css", "1.2 KB", 0xFF2965F1)).forEach { (n, s, c) ->
-                Item({ Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(c)), Alignment.Center) { T(n.substringAfter('.').uppercase().take(4), 9, Color.White, true) } }, n, s) { if (n == "index.html") open() }
+            if (dir == root) T("Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
+            else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
+            if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                files.forEach { f ->
+                    Item({ Ic(if (f.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description, Orange, 34) }, f.name,
+                        if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { doomed = f }
+                }
             }
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).clip(CircleShape).background(Orange).tap(open), Alignment.Center) { Ic(Icons.Outlined.Add, Color.Black, 28) }
+        Box(Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).clip(CircleShape).background(Orange).tap { name = ""; error = ""; form = true }, Alignment.Center) { Ic(Icons.Outlined.Add, Color.Black, 28) }
+    }
+    if (form) AlertDialog(onDismissRequest = { form = false }, containerColor = Panel,
+        title = { T("Buat baru", 18, bold = true) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("File", Modifier.weight(1f), !folder) { folder = false }
+                    Pill("Folder", Modifier.weight(1f), folder) { folder = true }
+                }
+                OutlinedTextField(name, { name = it; error = "" }, Modifier.padding(top = 12.dp), singleLine = true,
+                    textStyle = TextStyle(color = Fg), placeholder = { T(if (folder) "nama-folder" else "index.html", color = Muted) })
+                if (error.isNotEmpty()) T(error, 12, Orange)
+            }
+        },
+        confirmButton = {
+            T("Buat", color = Orange, bold = true, m = Modifier.tap {
+                val n = name.trim()
+                val f = File(dir, n)
+                if (n.isEmpty() || "/" in n || n == "." || n == "..") error = "Nama tidak valid"
+                else if (f.exists()) error = "Nama sudah dipakai"
+                else if (!runCatching { if (folder) f.mkdir() else f.createNewFile() }.getOrDefault(false)) error = "Gagal membuat"
+                else { form = false; version++; if (!folder) open(f) }
+            }.padding(12.dp))
+        },
+        dismissButton = { T("Batal", color = Muted, m = Modifier.tap { form = false }.padding(12.dp)) })
+    doomed?.let { f ->
+        AlertDialog(onDismissRequest = { doomed = null }, containerColor = Panel,
+            title = { T("Hapus ${f.name}?", 18, bold = true) }, text = { T("Tidak bisa dibatalkan.", color = Muted) },
+            confirmButton = { T("Hapus", color = Orange, bold = true, m = Modifier.tap { f.deleteRecursively(); removed(f); doomed = null; version++ }.padding(12.dp)) },
+            dismissButton = { T("Batal", color = Muted, m = Modifier.tap { doomed = null }.padding(12.dp)) })
     }
 }
 
+fun shell(cmd: String, dir: File): String = runCatching {
+    val proc = ProcessBuilder("timeout", "10", "sh", "-c", cmd).directory(dir).redirectErrorStream(true).start()
+    proc.outputStream.close()
+    val out = proc.inputStream.bufferedReader().useLines { it.take(500).joinToString("\n") }
+    proc.destroy()
+    out
+}.getOrElse { "Error: ${it.message}" }
+
 @Composable
-fun Terminal() {
-    val prompt = "ZVX@localhost:~/my-project\$ "
-    var log by remember { mutableStateOf("${prompt}npm run dev\n\n> my-project@1.0.0 dev\n> vite\n\nVITE v7.0.0  ready in 300ms\n\n➜ Local:   http://localhost:5173/\n➜ Network: use --host to expose\n") }
+fun Terminal(root: File, cwd: File, setCwd: (File) -> Unit, log: String, setLog: (String) -> Unit, size: Int) {
     var cmd by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    val prompt = "~" + cwd.path.removePrefix(root.path) + " $ "
+    LaunchedEffect(log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    fun run() {
+        val c = cmd.trim()
+        if (c.isEmpty() || busy) return
+        cmd = ""
+        val next = "$log$prompt$c\n"
+        if (c == "clear") setLog("")
+        else if (c == "cd" || c.startsWith("cd ")) {
+            val arg = c.drop(2).trim()
+            val to = (if (arg.isEmpty() || arg == "~") root else if (arg.startsWith("/")) File(arg) else File(cwd, arg)).canonicalFile
+            if (to.isDirectory) { setCwd(to); setLog(next) } else setLog("${next}cd: folder tidak ditemukan\n")
+        } else {
+            busy = true
+            setLog(next)
+            scope.launch {
+                try {
+                    val out = withContext(Dispatchers.IO) { shell(c, cwd) }
+                    setLog(if (out.isEmpty()) next else "$next$out\n")
+                } finally { busy = false }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        T("Terminal (simulasi)", 16, Color.White, true, Modifier.padding(16.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) { T(log, 12, Color.White, mono = true) }
+        T("Terminal", 16, Color.White, true, Modifier.padding(16.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp)) { T(log, size, Color.White, mono = true) }
         Row(Modifier.padding(12.dp)) {
-            T("$ ", color = Color(0xFFA6E22E), mono = true)
-            BasicTextField(cmd, { cmd = it }, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(Color.White, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Orange),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
-                    log = if (cmd == "clear") "" else "$log\n$prompt$cmd\nMode simulasi: perintah tidak dijalankan."
-                    cmd = ""
-                }),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done))
+            T(if (busy) "… " else prompt, size, Color(0xFFA6E22E), mono = true)
+            BasicTextField(cmd, { cmd = it }, Modifier.weight(1f), singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = size.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Orange),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onDone = { run() }))
         }
     }
 }
