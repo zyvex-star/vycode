@@ -248,13 +248,13 @@ fun Main() {
                     Header("Pengaturan")
                     Item({ Logo(48) }, "Vycode", "v1.0.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
-                    Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
-                                        Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
+                    Dropdown("Tema", listOf("Gelap", "Terang"), if (dark) 0 else 1) { dark = it == 0 }
+                                        Dropdown("Ukuran Font", listOf(12, 14, 16, 18, 20).map { "${it}px" }, (size - 12) / 2) { size = 12 + it * 2 }
                     T("Editor", bold = true, m = Modifier.padding(16.dp))
                     Toggle("Line Numbers", lines) { lines = !lines }
                                         Toggle("Auto Save", auto) { auto = !auto }
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
-                    Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
+                    Dropdown("Ukuran Font Terminal", listOf(10, 12, 14, 16, 18).map { "${it}px" }, (term - 10) / 2) { term = 10 + it * 2 }
                     Setting("Bersihkan Riwayat", "Hapus") { Shell.clear() }
                     MoreSettings()
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)

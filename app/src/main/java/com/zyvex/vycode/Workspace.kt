@@ -106,7 +106,15 @@ fun Notice() {
         },
         text = {
             Column {
-                T(n.optString("isi"))
+                Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+                    T(n.optString("isi"), 13, Muted)
+                    listOf("Ditambahkan" to "tambah", "Diperbaiki" to "perbaiki").forEach { (heading, field) ->
+                        n.optJSONArray(field)?.let { items ->
+                            T(heading, 14, Orange, true, Modifier.padding(top = 14.dp, bottom = 4.dp))
+                            for (i in 0 until items.length()) T("•  ${items.optString(i)}", 13)
+                        }
+                    }
+                }
                 val link = n.optString("link")
                 if (link.startsWith("https://")) Pill("Buka", Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }

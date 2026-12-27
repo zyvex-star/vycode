@@ -20,13 +20,34 @@ import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
-// nama, jenis protokol, alamat dasar
+data class Provider(val name: String, val kind: String, val url: String, val model: String)
+
+// Daftar diambil dari repo Cakra
 val providers = listOf(
-    Triple("Anthropic", "anthropic", "https://api.anthropic.com"),
-    Triple("OpenAI", "openai", "https://api.openai.com/v1"),
-    Triple("OpenRouter", "openai", "https://openrouter.ai/api/v1"),
-    Triple("Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai"),
-    Triple("Groq", "openai", "https://api.groq.com/openai/v1"))
+    Provider("Anthropic", "anthropic", "https://api.anthropic.com", "claude-sonnet-5-5"),
+    Provider("OpenAI", "openai", "https://api.openai.com/v1", "gpt-4o"),
+    Provider("Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
+    Provider("OpenRouter", "openai", "https://openrouter.ai/api/v1", "openai/gpt-4o"),
+    Provider("DeepSeek", "openai", "https://api.deepseek.com/v1", "deepseek-chat"),
+    Provider("Groq", "openai", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    Provider("xAI (Grok)", "openai", "https://api.x.ai/v1", "grok-3"),
+    Provider("Mistral AI", "openai", "https://api.mistral.ai/v1", "mistral-large-latest"),
+    Provider("Together AI", "openai", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+    Provider("Fireworks AI", "openai", "https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/llama-v3p3-70b-instruct"),
+    Provider("Cerebras", "openai", "https://api.cerebras.ai/v1", "llama-3.3-70b"),
+    Provider("Moonshot (Kimi)", "openai", "https://api.moonshot.ai/v1", "kimi-k2-0905-preview"),
+    Provider("Z.AI (GLM)", "openai", "https://api.z.ai/api/paas/v4", "glm-4.6"),
+    Provider("Alibaba Qwen (DashScope)", "openai", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
+    Provider("SiliconFlow", "openai", "https://api.siliconflow.com/v1", "Qwen/Qwen2.5-72B-Instruct"),
+    Provider("NVIDIA NIM", "openai", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct"),
+    Provider("Hugging Face", "openai", "https://router.huggingface.co/v1", "meta-llama/Llama-3.3-70B-Instruct"),
+    Provider("GitHub Models", "openai", "https://models.github.ai/inference", "openai/gpt-4o"),
+    Provider("DeepInfra", "openai", "https://api.deepinfra.com/v1/openai", "meta-llama/Llama-3.3-70B-Instruct"),
+    Provider("Hyperbolic", "openai", "https://api.hyperbolic.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct"),
+    Provider("Ollama (lokal)", "openai", "http://localhost:11434/v1", "llama3.1"),
+    Provider("LM Studio (lokal)", "openai", "http://localhost:1234/v1", "local-model"),
+    Provider("llama.cpp / vLLM (lokal)", "openai", "http://localhost:8080/v1", "local"),
+    Provider("Custom (kompatibel OpenAI)", "openai", "", ""))
 
 object Cakra {
     val chat = mutableStateListOf<Pair<String, String>>()
@@ -149,7 +170,8 @@ object Cakra {
         thread {
             try {
                 val p = connect(ctx, root, host, guest)
-                val (name, kind, url) = providers[provider]
+                val (name, kind, base) = providers[provider]
+                val url = base.ifEmpty { ctx.getSharedPreferences("vycode", 0).getString("customUrl", "") ?: "" }
                 write(p, message("provider.set", JSONObject().put("id", name).put("kind", kind).put("base_url", url).put("api_key", key).put("model", model)))
                 if (text == null) write(p, message("models.list", JSONObject()))
                 else write(p, message("session.send", JSONObject().put("text", text).put("mode", "build")))
@@ -161,33 +183,9 @@ object Cakra {
     }
 }
 
-object Karsa {
-    var url by mutableStateOf<String?>(null)
-    var log by mutableStateOf("")
-    private var proc: Process? = null
-    private val main = Handler(Looper.getMainLooper())
-
-    fun start(ctx: Context, root: File, guest: String) {
-        if (proc != null) return
-        log = "Menjalankan Karsa..."
-        thread {
-            try {
-                val p = Shell.launch(ctx, root, guest, listOf("/usr/local/bin/karsa", "run", "--port", "8787"))
-                proc = p
-                p.inputStream.bufferedReader().forEachLine { raw ->
-                    val line = raw.replace(Regex("\u001B\\[[0-9;?]*[A-Za-z]"), "")
-                    val found = Regex("http://127\\.0\\.0\\.1:\\d+/#\\w+").find(line)?.value
-                    main.post { if (found != null) { url = found } else { log = (log + "\n" + line).takeLast(2000) } }
-                }
-            } catch (e: Exception) {
-                main.post { log += "\n${e.message}" }
-            }
-            proc = null
-            main.post { url = null }
-        }
-    }
-
-    fun stop() { proc?.destroy(); proc = null; url = null }
+private fun selected(c: Context): Int {
+    val name = c.getSharedPreferences("vycode", 0).getString("providerName", null)
+    return providers.indexOfFirst { it.name == name }.coerceAtLeast(0)
 }
 
 @Composable
@@ -196,81 +194,86 @@ private fun Field(value: String, hint: String, secret: Boolean = false, m: Modif
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
 
 @Composable
-fun AiScreen(root: File, dir: File) {
+fun AiSettings() {
     val ctx = LocalContext.current.applicationContext
     val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
     var agent by remember { mutableIntStateOf(prefs.getInt("agent", 0)) }
-    var provider by remember { mutableIntStateOf(prefs.getInt("provider", 0)) }
-    var key by remember { mutableStateOf(prefs.getString("key$provider", "") ?: "") }
-    var model by remember { mutableStateOf(prefs.getString("model$provider", "") ?: "") }
-    var setup by remember { mutableStateOf(key.isEmpty() || model.isEmpty()) }
+    var provider by remember { mutableIntStateOf(selected(ctx)) }
+    val p = providers[provider]
+    var key by remember(provider) { mutableStateOf(prefs.getString("key_${p.name}", "") ?: "") }
+    var model by remember(provider) { mutableStateOf(prefs.getString("model_${p.name}", p.model) ?: p.model) }
+    var url by remember { mutableStateOf(prefs.getString("customUrl", "") ?: "") }
+    fun put(k: String, v: String) = prefs.edit().putString(k, v.trim()).apply()
+    T("Asisten AI", bold = true, m = Modifier.padding(16.dp))
+    Dropdown("Asisten", listOf("Cakra", "Karsa ⚠️"), agent) { agent = it; prefs.edit().putInt("agent", it).apply() }
+    if (agent == 1) T("⚠️ Masih dalam perbaikan", 13, Orange, m = Modifier.padding(16.dp, 8.dp))
+    else {
+        Dropdown("Provider", providers.map { it.name }, provider) { i ->
+            provider = i; put("providerName", providers[i].name); Cakra.models = emptyList(); Cakra.stop()
+        }
+        Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(10.dp)) {
+            if (p.url.isEmpty()) Field(url, "Base URL, contoh https://server/v1") { url = it; put("customUrl", it) }
+            Field(key, "API key", true) { key = it; put("key_${p.name}", it); Cakra.stop() }
+            Field(model, "Nama model") { model = it; put("model_${p.name}", it) }
+            val root = File(ctx.filesDir, "projects")
+            if (File(ctx.filesDir, "alpine/.siap").exists()) T("Muat daftar model", color = Orange, m = Modifier.tap {
+                Cakra.models = emptyList()
+                Cakra.request(ctx, root.canonicalFile, root.canonicalFile, "/root/projects", provider, key.trim(), "", null)
+            })
+            if (Cakra.models.isNotEmpty()) Dropdown("Pilih model", Cakra.models.take(100), Cakra.models.indexOf(model)) { i ->
+                model = Cakra.models[i]; put("model_${p.name}", model)
+            }
+            Cakra.chat.lastOrNull { it.first == "error" }?.let { T(it.second, 12, Color(0xFFFF6B6B)) }
+        }
+    }
+}
+
+@Composable
+fun AiScreen(root: File, dir: File) {
+    val ctx = LocalContext.current.applicationContext
+    val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
+    val agent = prefs.getInt("agent", 0)
+    val provider = selected(ctx)
+    val p = providers[provider]
+    val key = prefs.getString("key_${p.name}", "") ?: ""
+    val model = prefs.getString("model_${p.name}", p.model) ?: p.model
+    val local = p.url.startsWith("http://localhost") || p.url.startsWith("http://127.")
     var input by remember { mutableStateOf("") }
     val guest = if (dir.path.startsWith(root.path)) "/root/projects" + dir.path.removePrefix(root.path) else "/root/hp" + dir.path.removePrefix("/storage/emulated/0")
-    fun save() = prefs.edit().putInt("agent", agent).putInt("provider", provider).putString("key$provider", key.trim()).putString("model$provider", model.trim()).apply()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(16.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
-            listOf("Cakra", "Karsa").forEachIndexed { i, n -> Pill(n, Modifier.weight(1f), agent == i) { agent = i; save() } }
-        }
-        T("Proyek: ${dir.name}", 11, Muted, m = Modifier.padding(horizontal = 16.dp))
-        if (!File(ctx.filesDir, "alpine/.siap").exists()) Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center) {
+        T(if (agent == 0) "Cakra" else "Karsa", 18, bold = true, m = Modifier.padding(16.dp, 10.dp))
+        if (agent == 1) Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            T("⚠️ Masih dalam perbaikan", 16, Orange, true)
+            T("Pilih Cakra di Pengaturan.", 13, Muted, m = Modifier.padding(top = 8.dp))
+        } else if (!File(ctx.filesDir, "alpine/.siap").exists()) Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center) {
             T(if (Shell.busy) "Menyiapkan, butuh beberapa menit..." else "AI butuh disiapkan sekali.", color = Muted)
             if (!Shell.busy) Pill("Siapkan", Modifier.fillMaxWidth().padding(top = 16.dp)) { Shell.start(ctx, root) }
-        } else if (agent == 1) {
-            val url = Karsa.url
-            if (url == null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Pill("Jalankan Karsa", Modifier.fillMaxWidth()) { Karsa.start(ctx, root, guest) }
-                T(Karsa.log, 11, Muted, m = Modifier.padding(top = 12.dp), mono = true)
-            } else {
-                T("Hentikan Karsa", 12, Orange, m = Modifier.tap { Karsa.stop() }.padding(16.dp, 6.dp))
-                androidx.compose.ui.viewinterop.AndroidView({ c ->
-                    android.webkit.WebView(c).apply {
-                        layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        webViewClient = android.webkit.WebViewClient()
-                        loadUrl(url)
-                    }
-                }, Modifier.fillMaxSize(), onRelease = { it.destroy() })
-            }
         } else {
-            Row(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(20.dp)) {
-                T(if (setup) "Tutup pengaturan" else "${providers[provider].first} · $model", 12, Orange, m = Modifier.weight(1f).tap { setup = !setup })
-                T("Chat baru", 12, Muted, m = Modifier.tap { Cakra.stop(); Cakra.chat.clear() })
+            Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(20.dp)) {
+                T("${p.name} · $model\nProyek: ${dir.name}", 11, Muted, m = Modifier.weight(1f))
+                T("Chat baru", 12, Orange, m = Modifier.tap { Cakra.stop(); Cakra.chat.clear() })
             }
-            if (setup) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp)) {
-                T("Provider: ${providers[provider].first}  (ketuk untuk ganti)", color = Orange, m = Modifier.tap {
-                    save(); provider = (provider + 1) % providers.size
-                    key = prefs.getString("key$provider", "") ?: ""; model = prefs.getString("model$provider", "") ?: ""
-                    Cakra.models = emptyList()
-                })
-                Field(key, "API key", true) { key = it }
-                Field(model, "Nama model") { model = it }
-                T("Muat daftar model", color = Orange, m = Modifier.tap { save(); Cakra.request(ctx, root, dir, guest, provider, key.trim(), "", null) })
-                Cakra.models.filter { it.contains(model, true) || model in Cakra.models }.take(40).forEach { T(it, 13, m = Modifier.fillMaxWidth().tap { model = it }.padding(6.dp)) }
-                Cakra.chat.lastOrNull { it.first == "error" }?.let { T(it.second, 12, Color(0xFFFF6B6B)) }
-                Pill("Simpan", Modifier.fillMaxWidth()) { save(); Cakra.stop(); setup = key.isBlank() || model.isBlank() }
-            } else {
-                val scroll = rememberScrollState()
-                LaunchedEffect(Cakra.chat.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                    if (Cakra.chat.isEmpty()) T("Tanya apa saja tentang proyek ini.", color = Muted)
-                    Cakra.chat.forEach { (role, text) ->
-                        val mine = role == "user"
-                        if (role == "tool") T("⚙ $text", 11, Muted, mono = true)
-                        else Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                            T(text, 14, if (mine) Color.Black else if (role == "error") Color(0xFFFF6B6B) else Fg,
-                                m = Modifier.fillMaxWidth(if (mine) .85f else 1f).clip(RoundedCornerShape(16.dp)).background(if (mine) Orange else Panel).padding(12.dp))
-                        }
+            val scroll = rememberScrollState()
+            LaunchedEffect(Cakra.chat.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                if ((key.isEmpty() && !local) || model.isEmpty()) T("Isi provider, API key, dan model di Pengaturan > Asisten AI.", color = Muted)
+                else if (Cakra.chat.isEmpty()) T("Tanya apa saja tentang proyek ini.", color = Muted)
+                Cakra.chat.forEach { (role, text) ->
+                    val mine = role == "user"
+                    if (role == "tool") T("⚙ $text", 11, Muted, mono = true)
+                    else Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                        T(text, 14, if (mine) Color.Black else if (role == "error") Color(0xFFFF6B6B) else Fg,
+                            m = Modifier.fillMaxWidth(if (mine) .85f else 1f).clip(RoundedCornerShape(16.dp)).background(if (mine) Orange else Panel).padding(12.dp))
                     }
-                    if (Cakra.busy) T("Cakra sedang bekerja...", 12, Orange)
                 }
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(input, "Tulis pesan", m = Modifier.weight(1f)) { input = it }
-                    T(if (Cakra.busy) "■" else "➤", 24, Orange, m = Modifier.tap {
-                        if (Cakra.busy) Cakra.stop()
-                        else if (input.isNotBlank()) { Cakra.request(ctx, root, dir, guest, provider, key.trim(), model.trim(), input.trim()); input = "" }
-                    }.padding(14.dp))
-                }
+                if (Cakra.busy) T("Cakra sedang bekerja...", 12, Orange)
+            }
+            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(input, "Tulis pesan", m = Modifier.weight(1f)) { input = it }
+                T(if (Cakra.busy) "■" else "➤", 24, Orange, m = Modifier.tap {
+                    if (Cakra.busy) Cakra.stop()
+                    else if (input.isNotBlank() && (key.isNotEmpty() || local) && model.isNotEmpty()) { Cakra.request(ctx, root, dir, guest, provider, key, model, input.trim()); input = "" }
+                }.padding(14.dp))
             }
         }
     }

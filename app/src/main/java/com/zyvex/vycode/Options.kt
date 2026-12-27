@@ -31,15 +31,16 @@ fun MoreSettings() {
     val ctx = LocalContext.current
     fun save() = Options.save(ctx)
     T("Kustomisasi", bold = true, m = Modifier.padding(16.dp))
-    Setting("Warna Aksen", accents[Options.accent].first) { Options.accent = (Options.accent + 1) % accents.size; save() }
-    Setting("Tema Editor", themes[Options.theme].first) { Options.theme = (Options.theme + 1) % themes.size; save() }
-    Setting("Lebar Tab", "${Options.tab} spasi") { Options.tab = if (Options.tab == 4) 2 else 4; save() }
+    Dropdown("Warna Aksen", accents.map { it.first }, Options.accent) { Options.accent = it; save() }
+    Dropdown("Tema Editor", themes.map { it.first }, Options.theme) { Options.theme = it; save() }
+    Dropdown("Lebar Tab", listOf("2 spasi", "4 spasi"), if (Options.tab == 2) 0 else 1) { Options.tab = if (it == 0) 2 else 4; save() }
     Toggle("Bungkus Baris Panjang", Options.wrap) { Options.wrap = !Options.wrap; save() }
     Toggle("Saran Kode Otomatis", Options.complete) { Options.complete = !Options.complete; save() }
+    AiSettings()
     T("Data", bold = true, m = Modifier.padding(16.dp))
     Setting("Hapus API Key AI", "Hapus") {
         val e = ctx.getSharedPreferences("vycode", 0).edit()
-        providers.indices.forEach { e.remove("key$it") }
+        providers.forEach { e.remove("key_${it.name}") }
         e.apply()
         Cakra.stop()
         android.widget.Toast.makeText(ctx, "API key dihapus", android.widget.Toast.LENGTH_SHORT).show()
