@@ -189,6 +189,8 @@ fun Main() {
                         } else key(f.path, dark, size, lines) {
                             AndroidView({ c ->
                                 WebView(c).apply {
+                                    layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+                                    setBackgroundColor(if (dark) 0xFF282C34.toInt() else -1)
                                     settings.javaScriptEnabled = true
                                     settings.allowFileAccess = true
                                     addJavascriptInterface(Bridge(f.name, code, dark, size, lines) { code = it; if (auto) f.writeText(it) }, "App")
@@ -201,7 +203,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.0.0")
+                    Item({ Logo(48) }, "Vycode", "v2.0.1")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
