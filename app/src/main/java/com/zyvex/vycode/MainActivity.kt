@@ -49,10 +49,14 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun dark() = d
     @android.webkit.JavascriptInterface fun size() = s
     @android.webkit.JavascriptInterface fun lines() = l
+    @android.webkit.JavascriptInterface fun theme() = themes[Options.theme].second
+    @android.webkit.JavascriptInterface fun tabSize() = Options.tab
+    @android.webkit.JavascriptInterface fun wrap() = Options.wrap
+    @android.webkit.JavascriptInterface fun complete() = Options.complete
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
-val Orange = Color(0xFFFF7A00)
+val Orange get() = Color(accents[Options.accent].second)
 val Bg get() = if (dark) Color(0xFF0B0B0D) else Color(0xFFF6F6F7)
 val Panel get() = if (dark) Color(0xFF17171A) else Color.White
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
@@ -91,6 +95,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     val prefs = LocalContext.current.getSharedPreferences("vycode", 0)
+    val ctx = LocalContext.current
+    remember { Options.load(ctx) }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("intro", false)) 4 else 1 }
@@ -235,7 +241,7 @@ fun Main() {
                         }
                         if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
                             it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else "text/plain", "UTF-8", null)
-                        } else key(f.path, dark, size, lines) {
+                        } else key(f.path, dark, size, lines, Options.theme, Options.tab, Options.wrap, Options.complete) {
                             AndroidView({ c ->
                                 WebView(c).apply {
                                     layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
@@ -252,9 +258,10 @@ fun Main() {
                     }
                 }
                 3 -> GitScreen(root, dir) { tab = 1 }
+                5 -> AiScreen(root, dir)
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.7.0")
+                    Item({ Logo(48) }, "Vycode", "v3.0.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -264,13 +271,15 @@ fun Main() {
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
                     Setting("Bersihkan Riwayat", "Hapus") { Shell.clear() }
+                    MoreSettings()
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().background(Panel).padding(vertical = 8.dp)) {
             listOf("Beranda" to Icons.Outlined.Home, "Terminal" to Icons.Outlined.Terminal, "Preview" to Icons.Outlined.Visibility,
-                "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { i, (name, icon) ->
+                "AI" to Icons.Outlined.AutoAwesome, "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { pos, (name, icon) ->
+                val i = listOf(0, 1, 2, 5, 3, 4)[pos]
                 val c = if (tab == i) Orange else Muted
                 Column(Modifier.weight(1f).tap { tab = i }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
             }

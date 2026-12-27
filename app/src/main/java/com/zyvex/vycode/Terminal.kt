@@ -145,6 +145,12 @@ object Shell {
         thread { runCatching { proc?.outputStream?.run { write(text.toByteArray()); flush() } } }
     }
 
+    fun launch(ctx: Context, projects: File, cwd: String, cmd: List<String>): Process {
+        val fs = File(ctx.filesDir, "alpine")
+        return proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
+            "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", cwd, "/usr/bin/env", "-i", "HOME=/root", PATHS) + cmd)
+    }
+
     fun stop() { proc?.destroy() }
 }
 
@@ -191,9 +197,6 @@ fun VyTerminal(projects: File, size: Int) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.padding(16.dp, 10.dp), Arrangement.spacedBy(20.dp)) {
             T("Terminal", 16, Color.White, true, Modifier.weight(1f))
-            listOf("Karsa" to "karsa", "Cakra" to "cakra").forEach { (label, cmd) ->
-                T(label, color = Orange, bold = true, m = Modifier.tap { if (Shell.running) Shell.send(cmd) })
-            }
             T(if (Shell.busy) "Menyiapkan..." else if (Shell.running) "Stop" else "Mulai", color = Muted,
                 m = Modifier.tap { if (Shell.running) Shell.stop() else Shell.start(ctx, projects) })
         }

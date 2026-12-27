@@ -6,11 +6,11 @@
 <script>
 ace.config.set('basePath','ace')
 var ed=ace.edit('e'),name=App.name()
-ed.setTheme(App.dark()?'ace/theme/one_dark':'ace/theme/chrome')
+ed.setTheme('ace/theme/'+(App.theme()||(App.dark()?'one_dark':'chrome')))
 ed.session.setMode(ace.require('ace/ext/modelist').getModeForPath(name).mode)
 ed.session.setUseWorker(false)
 ed.session.setValue(App.code())
-ed.setOptions({fontSize:App.size(),showGutter:App.lines(),enableBasicAutocompletion:true,enableLiveAutocompletion:true,enableSnippets:true,showPrintMargin:false})
+ed.setOptions({fontSize:App.size(),showGutter:App.lines(),enableBasicAutocompletion:true,enableLiveAutocompletion:App.complete(),tabSize:App.tabSize(),wrap:App.wrap(),enableSnippets:true,showPrintMargin:false})
 ed.on('change',function(d){
   if(d.action=='insert'&&d.lines.length==2&&/\.html?$/i.test(name)&&ed.session.getLine(d.start.row).trim()=='!'){
     setTimeout(function(){ed.session.replace({start:{row:d.start.row,column:0},end:{row:d.start.row+1,column:ed.session.getLine(d.start.row+1).length}},App.template());ed.gotoLine(d.start.row+9,4)},0)
