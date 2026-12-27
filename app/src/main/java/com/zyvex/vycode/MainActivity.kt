@@ -99,10 +99,20 @@ fun App() {
     remember { Options.load(ctx) }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
-        0 -> Splash { screen = 4 }
+        0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
+        1 -> Welcome { prefs.edit().putBoolean("welcome", true).apply(); screen = 4 }
         else -> { Main(); Notice() }
     }
 }
+
+// Kartu sambutan, hanya muncul sekali setelah dipasang
+@Composable
+fun Welcome(next: () -> Unit) =
+    Column(Modifier.fillMaxSize().background(Color(0xFF030303))) {
+        Image(painterResource(R.drawable.welcome), "Selamat datang di Vycode", Modifier.weight(1f).fillMaxWidth(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        Pill("Lanjut  ›", Modifier.fillMaxWidth().padding(24.dp, 16.dp).height(52.dp), onClick = next)
+    }
 
 @Composable
 fun Splash(done: () -> Unit) {
