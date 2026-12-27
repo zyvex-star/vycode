@@ -18,10 +18,22 @@ import java.io.File
 import java.net.URL
 import kotlin.concurrent.thread
 
-private const val ROOTFS = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz"
+private const val ROOTFS = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz"
+private const val PATHS = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+private val VYD = """#!/bin/sh
+c="${'$'}1"; [ ${'$'}# -gt 0 ] && shift
+case "${'$'}c" in
+  i|install) apk add "${'$'}@" ;;
+  rm|remove) apk del "${'$'}@" ;;
+  s|search) apk search "${'$'}@" ;;
+  up|update) apk update && apk upgrade ;;
+  ls|list) apk info ;;
+  *) echo "vyd i <paket> | vyd rm <paket> | vyd s <nama> | vyd up | vyd ls" ;;
+esac
+"""
 
 // Sesi disimpan di luar layar supaya tetap hidup saat pindah tab
-object Ubuntu {
+object Shell {
     var log by mutableStateOf("")
     var running by mutableStateOf(false)
     var busy by mutableStateOf(false)
@@ -46,20 +58,25 @@ object Ubuntu {
 
     private fun install(ctx: Context, fs: File) {
         if (File(fs, ".siap").exists()) return
+        File(ctx.filesDir, "ubuntu").let { if (it.exists()) proot(ctx, listOf("/system/bin/rm", "-rf", it.path)).waitFor() }
         fs.deleteRecursively()
         fs.mkdirs()
-        val tar = File(ctx.cacheDir, "ubuntu.tar.gz")
-        print("Mengunduh Ubuntu 24.04 (sekitar 29 MB)...\n")
+        val tar = File(ctx.cacheDir, "base.tar.gz")
+        print("Menyiapkan terminal (sekali saja, butuh internet)...\n")
         URL(ROOTFS).openStream().use { i -> tar.outputStream().use { i.copyTo(it) } }
-        print("Mengekstrak, tunggu sebentar...\n")
-        val p = proot(ctx, listOf("--link2symlink", "/system/bin/tar", "-xzf", tar.path, "-C", fs.path))
-        val out = p.inputStream.bufferedReader().readText()
-        p.waitFor()
+        val x = proot(ctx, listOf("--link2symlink", "/system/bin/tar", "-xzf", tar.path, "-C", fs.path))
+        x.inputStream.bufferedReader().readText()
+        x.waitFor()
         tar.delete()
-        check(File(fs, "usr/bin/bash").exists()) { "Ekstrak gagal: ${out.takeLast(500)}" }
+        check(File(fs, "bin/busybox").exists()) { "Ekstrak gagal" }
         File(fs, "etc/resolv.conf").apply { delete(); writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n") }
-        File(fs, "etc/hosts").writeText("127.0.0.1 localhost\n")
-        File(fs, "etc/apt/apt.conf.d/99vycode").writeText("APT::Sandbox::User \"root\";\n")
+        File(fs, "usr/local/bin").mkdirs()
+        File(fs, "usr/local/bin/vyd").apply { writeText(VYD); setExecutable(true) }
+        print("Memasang Node.js dan npm...\n")
+        val p = proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
+            "/usr/bin/env", "-i", "HOME=/root", PATHS, "/bin/sh", "-c", "apk update && apk add nodejs npm util-linux-misc"))
+        p.inputStream.bufferedReader().forEachLine { print(it + "\n") }
+        check(p.waitFor() == 0) { "Pemasangan gagal. Cek internet lalu ketuk Mulai." }
         File(fs, ".siap").createNewFile()
     }
 
@@ -69,16 +86,16 @@ object Ubuntu {
         thread {
             try {
                 check(android.os.Build.SUPPORTED_ABIS.first() == "arm64-v8a") { "HP ini bukan arm64, belum didukung." }
-                val fs = File(ctx.filesDir, "ubuntu")
+                val fs = File(ctx.filesDir, "alpine")
                 install(ctx, fs)
                 File(fs, "root/projects").mkdirs()
                 val p = proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
                     "-b", "${projects.path}:/root/projects", "-w", "/root/projects", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
-                    "TERM=dumb",
-                    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "/usr/bin/script", "-qfc", "/bin/bash -i", "/dev/null"))
+                    "TERM=dumb", "PS1=vycode:\\w\\$ ",
+                    PATHS, "/usr/bin/script", "-qfc", "/bin/sh -i", "/dev/null"))
                 proc = p
                 main.post { running = true; busy = false }
-                print("Ubuntu siap. Coba: apt update\n")
+                print("Vycode Terminal siap. Ketik help.\n")
                 val reader = p.inputStream.reader()
                 val buf = CharArray(4096)
                 while (true) {
@@ -108,27 +125,31 @@ object Ubuntu {
 }
 
 @Composable
-fun UbuntuTerminal(projects: File, size: Int) {
+fun VyTerminal(projects: File, size: Int) {
     val ctx = LocalContext.current.applicationContext
     var cmd by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
-    LaunchedEffect(Unit) { Ubuntu.start(ctx, projects) }
-    LaunchedEffect(Ubuntu.log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(Unit) { Shell.start(ctx, projects) }
+    LaunchedEffect(Shell.log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.padding(16.dp)) {
-            T("Ubuntu", 16, Color.White, true, Modifier.weight(1f))
-            if (Ubuntu.running) T("Ctrl+C", color = Orange, bold = true, m = Modifier.tap { Ubuntu.interrupt() }.padding(end = 24.dp))
-            T(if (Ubuntu.busy) "Menyiapkan..." else if (Ubuntu.running) "Stop" else "Mulai", color = Orange,
-                m = Modifier.tap { if (Ubuntu.running) Ubuntu.stop() else Ubuntu.start(ctx, projects) })
+            T("Vycode Terminal", 16, Color.White, true, Modifier.weight(1f))
+            if (Shell.running) T("Ctrl+C", color = Orange, bold = true, m = Modifier.tap { Shell.interrupt() }.padding(end = 24.dp))
+            T(if (Shell.busy) "Menyiapkan..." else if (Shell.running) "Stop" else "Mulai", color = Orange,
+                m = Modifier.tap { if (Shell.running) Shell.stop() else Shell.start(ctx, projects) })
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp)) { T(Ubuntu.log, size, Color.White, mono = true) }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp)) { T(Shell.log, size, Color.White, mono = true) }
         Row(Modifier.padding(12.dp)) {
             T("› ", size, Color(0xFFA6E22E), mono = true)
-            BasicTextField(cmd, { cmd = it }, Modifier.weight(1f), singleLine = true, enabled = Ubuntu.running,
+            BasicTextField(cmd, { cmd = it }, Modifier.weight(1f), singleLine = true, enabled = Shell.running,
                 textStyle = TextStyle(color = Color.White, fontSize = size.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Orange),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onSend = {
-                    if (cmd == "clear") Ubuntu.log = "" else Ubuntu.send(cmd)
+                    when (cmd.trim()) {
+                        "clear" -> Shell.log = ""
+                        "help" -> Shell.log += "help\nPasang paket: vyd i git\nHapus: vyd rm git | Cari: vyd s python\nTersedia: node, npm, ls, cd, cat, mkdir, rm, cp, mv\n"
+                        else -> Shell.send(cmd)
+                    }
                     cmd = ""
                 }))
         }

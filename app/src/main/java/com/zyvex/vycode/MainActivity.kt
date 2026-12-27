@@ -174,7 +174,7 @@ fun Main() {
                     if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
                     if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
                 }
-                1 -> UbuntuTerminal(root, term)
+                1 -> VyTerminal(root, term)
                 2 -> {
                     val f = file
                     if (f == null) Empty("Belum ada file dibuka.\nBuat atau pilih file di Beranda.")
@@ -203,7 +203,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.1.1")
+                    Item({ Logo(48) }, "Vycode", "v2.2.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -212,7 +212,7 @@ fun Main() {
                                         Toggle("Auto Save", auto) { auto = !auto }
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
-                    Setting("Bersihkan Riwayat", "Hapus") { Ubuntu.log = "" }
+                    Setting("Bersihkan Riwayat", "Hapus") { Shell.log = "" }
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
