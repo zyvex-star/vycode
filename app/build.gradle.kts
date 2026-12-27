@@ -4,9 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
+    signingConfigs { getByName("debug") { storeFile = file("debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
     namespace = "com.zyvex.vycode"
     compileSdk = 35
-    defaultConfig { applicationId = "com.zyvex.vycode"; minSdk = 24; targetSdk = 34; versionCode = 1; versionName = "1.0.0" }
+    defaultConfig { applicationId = "com.zyvex.vycode.studio"; minSdk = 24; targetSdk = 34; versionCode = 3; versionName = "1.2.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

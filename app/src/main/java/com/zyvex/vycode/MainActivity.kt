@@ -150,6 +150,7 @@ fun Main() {
         p.edit().putBoolean("dark", dark).putBoolean("lines", lines).putBoolean("color", color)
             .putBoolean("auto", auto).putInt("size", size).putInt("term", term).putInt("font", font).apply()
     }
+    val history = remember(file) { mutableStateListOf<String>() }
     var log by remember { mutableStateOf("") }
     var cwd by remember { mutableStateOf(root) }
 
@@ -167,6 +168,7 @@ fun Main() {
                     else Column {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             T(f.name, 18, bold = true, m = Modifier.weight(1f))
+                            if (history.isNotEmpty()) Ic(Icons.Outlined.Undo, m = Modifier.padding(end = 20.dp).tap { code = history.removeAt(history.lastIndex); if (auto) f.writeText(code) })
                             if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
                         }
@@ -177,7 +179,7 @@ fun Main() {
                             val style = TextStyle(color = Fg, fontSize = size.sp, fontFamily = family, lineHeight = (size * 1.6).sp)
                             if (lines) Text((1..code.count { it == '\n' } + 1).joinToString("\n"), Modifier.padding(end = 12.dp), style = style.copy(color = Muted))
                             Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                                BasicTextField(code, { code = it; if (auto) f.writeText(it) }, Modifier.widthIn(min = 280.dp).heightIn(min = 400.dp), textStyle = style,
+                                BasicTextField(code, { if (it != code) { history.add(code); if (history.size > 100) history.removeAt(0) }; code = it; if (auto) f.writeText(it) }, Modifier.widthIn(min = 280.dp).heightIn(min = 400.dp), textStyle = style,
                                     cursorBrush = SolidColor(Orange), visualTransformation = if (color) highlight else VisualTransformation.None)
                             }
                         }
@@ -186,7 +188,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v1.1.0")
+                    Item({ Logo(48) }, "Vycode", "v1.2.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                     Setting("Font", listOf("Monospace", "Sans", "Serif")[font]) { font = (font + 1) % 3 }
@@ -249,15 +251,18 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
     var folder by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val files = remember(dir, version) { dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) }
+    var query by remember(dir) { mutableStateOf("") }
     BackHandler(dir != root) { go(dir.parentFile!!) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp)) }
             if (dir == root) T("Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
+            if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
+                textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
-                files.forEach { f ->
+                files.filter { it.name.contains(query, ignoreCase = true) }.forEach { f ->
                     Item({ Ic(if (f.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description, Orange, 34) }, f.name,
                         if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { doomed = f }
                 }
@@ -285,7 +290,10 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
                 if (n.isEmpty() || "/" in n || n == "." || n == "..") error = "Nama tidak valid"
                 else if (f.exists()) error = "Nama sudah dipakai"
                 else if (!runCatching { if (folder) f.mkdir() else f.createNewFile() }.getOrDefault(false)) error = "Gagal membuat"
-                else { form = false; version++; if (!folder) open(f) }
+                else {
+                    if (!folder && f.extension == "html") f.writeText("<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Proyek</title>\n</head>\n<body>\n  <h1>Halo</h1>\n</body>\n</html>\n")
+                    form = false; version++; if (!folder) open(f)
+                }
             }.padding(12.dp))
         },
         dismissButton = { T("Batal", color = Muted, m = Modifier.tap { form = false }.padding(12.dp)) })
