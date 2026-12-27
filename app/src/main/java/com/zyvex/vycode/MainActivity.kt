@@ -99,8 +99,7 @@ fun App() {
     remember { Options.load(ctx) }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
-        0 -> Splash { screen = if (prefs.getBoolean("intro", false)) 4 else 1 }
-        in 1..3 -> Intro(screen - 1) { screen = it; if (it == 4) prefs.edit().putBoolean("intro", true).apply() }
+        0 -> Splash { screen = 4 }
         else -> { Main(); Notice() }
     }
 }
@@ -114,30 +113,6 @@ fun Splash(done: () -> Unit) {
         Spacer(Modifier.height(64.dp))
         Box(Modifier.fillMaxWidth().height(4.dp).background(Panel)) { Box(Modifier.fillMaxWidth(p.coerceAtMost(1f)).fillMaxHeight().background(Orange)) }
         T("Memuat aplikasi...", 12, Muted, m = Modifier.padding(top = 16.dp))
-    }
-}
-
-@Composable
-fun Intro(i: Int, go: (Int) -> Unit) {
-    val (icon, title, desc) = listOf(
-        Triple(Icons.Outlined.Code, "Selamat Datang di Vycode!", "Editor kode powerful di Android\ndengan fitur lengkap dan modern."),
-        Triple(Icons.Outlined.Terminal, "Jalankan & Preview", "Run kode, buka preview\nlangsung di aplikasi."),
-        Triple(Icons.Outlined.Folder, "Kelola Proyek", "Atur proyek, gunakan Git,\ndan produktivitas lebih tinggi."))[i]
-    Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        T("Lewati", color = Fg, m = Modifier.align(Alignment.End).tap { go(4) }.padding(8.dp))
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(210.dp).clip(RoundedCornerShape(48.dp)).background(Brush.linearGradient(listOf(Panel, Color(0xFF5A2B00)))), Alignment.Center) { Ic(icon, Orange, 120) }
-        Spacer(Modifier.height(48.dp))
-        T(title, 20, bold = true, center = true)
-        T(desc, 14, Muted, center = true, m = Modifier.padding(top = 12.dp))
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
-            repeat(3) { Box(Modifier.size(8.dp).clip(CircleShape).background(if (it == i) Orange else Muted)) }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-            if (i > 0) Pill("Kembali", Modifier.weight(1f), false) { go(i) }
-            Pill(if (i == 2) "Mulai  ›" else "Lanjut  ›", Modifier.weight(1f)) { go(i + 2) }
-        }
     }
 }
 
@@ -261,7 +236,7 @@ fun Main() {
                 5 -> AiScreen(root, dir)
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v3.0.0")
+                    Item({ Logo(48) }, "Vycode", "v1.0.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }

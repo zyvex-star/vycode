@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vycode: editor kode untuk Android</title>
+<meta name="description" content="Editor kode Android dengan terminal, Node.js, Git, dan asisten AI Cakra. Buatan Zyvex Dev.">
+<style>
+:root{--bg:#0c0c0e;--panel:#151518;--line:#26262b;--fg:#f4f4f5;--mut:#a1a1aa;--or:#ff7a00}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,Roboto,sans-serif}a{color:inherit;text-decoration:none}
+nav{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:6px;background:rgba(21,21,24,.88);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:99px;white-space:nowrap;z-index:2;font-size:14px}
+nav a{padding:8px 13px;border-radius:99px;color:var(--mut)}nav a:hover,nav a:focus-visible{color:var(--fg);background:var(--line)}
+nav .logo{color:var(--or);font-weight:800;font-size:18px}nav .get,.btn.main{background:var(--or);color:#111;font-weight:700}
+main{max-width:960px;margin:auto;padding:0 22px}section{padding:72px 0;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(36px,7vw,60px);line-height:1.08;letter-spacing:-.03em;max-width:14ch}h2{font-size:28px;letter-spacing:-.02em;margin-bottom:24px}
+p{color:var(--mut);max-width:56ch}.hero{padding-top:128px}.hero p{margin:20px 0 28px;font-size:18px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.btn{display:inline-block;padding:13px 22px;border-radius:99px;border:1px solid var(--line);font-weight:600}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:620px;margin-top:52px}.shots img{width:100%;border:1px solid var(--line);border-radius:18px;display:block}
+dl{display:grid;grid-template-columns:180px 1fr;border-top:1px solid var(--line)}dt,dd{padding:16px 0;border-bottom:1px solid var(--line)}dt{font-weight:700}dd{color:var(--mut)}
+ol{padding-left:20px;color:var(--mut)}li{margin:8px 0}code{font:14px ui-monospace,Menlo,monospace;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+footer{padding:36px 22px;text-align:center;color:var(--mut);font-size:14px}
+@media(max-width:600px){dl{grid-template-columns:1fr}dt{border:0;padding-bottom:0}nav a{padding:8px 9px}nav .hide{display:none}}
+</style></head><body>
+<nav aria-label="Utama"><a class="logo" href="#" aria-label="Vycode">V</a><a href="#fitur">Fitur</a><a href="#pasang">Pasang</a><a class="hide" href="#syarat">Syarat</a><a href="https://github.com/zyvex-star/vycode">GitHub</a><a class="get" href="https://github.com/zyvex-star/vycode/releases/latest/download/VycodeStudio.apk">Unduh</a></nav>
+<main>
+<section class="hero"><h1>Ngoding langsung dari HP Android.</h1>
+<p>Vycode menyatukan editor, pohon folder, dan terminal dalam satu aplikasi. Kodenya terbuka di GitHub.</p>
+<div class="row"><a class="btn main" href="https://github.com/zyvex-star/vycode/releases/latest/download/VycodeStudio.apk">Unduh APK v1.0.0</a><a class="btn" href="https://github.com/zyvex-star/vycode/releases">Lihat rilis di GitHub</a></div>
+<div class="shots"><img src="beranda.webp" width="720" height="1440" alt="Daftar file proyek di Vycode"><img src="terminal.webp" width="720" height="1440" alt="Terminal Vycode yang siap dipakai"></div></section>
+<section id="fitur"><h2>Isi aplikasinya</h2><dl>
+<dt>Editor</dt><dd>Mesin Ace dengan pewarnaan sintaks, saran kode, banyak tab, dan struktur HTML instan lewat <code>!</code> lalu Enter.</dd>
+<dt>Folder</dt><dd>Pohon file, buka folder dari penyimpanan HP, ganti nama, salin, pindah, serta impor dan ekspor ZIP.</dd>
+<dt>Terminal</dt><dd>Lingkungan Linux ringan dengan Node.js dan npm. Tambah paket dengan <code>vyd i git</code>.</dd>
+<dt>Preview</dt><dd>Lihat file HTML atau server <code>localhost</code> di dalam aplikasi.</dd>
+<dt>Git</dt><dd>Clone, commit, pull, dan push lewat tombol.</dd>
+<dt>AI</dt><dd>Chat dengan Cakra memakai API key milikmu. Perubahan file menunggu persetujuanmu. Karsa masih eksperimental.</dd></dl></section>
+<section id="pasang"><h2>Cara memasang</h2><ol>
+<li>Ketuk <b>Unduh APK</b>, atau ambil <code>VycodeStudio.apk</code> dari halaman rilis GitHub.</li>
+<li>Buka file yang terunduh, lalu izinkan pemasangan dari sumber tersebut.</li>
+<li>Ketuk <b>Instal</b>. Play Protect bisa menampilkan peringatan karena APK ini dipasang di luar Play Store.</li></ol></section>
+<section id="syarat"><h2>Yang perlu disiapkan</h2><dl>
+<dt>Android</dt><dd>Versi 7.0 ke atas.</dd><dt>Prosesor</dt><dd>Terminal dan AI membutuhkan HP arm64.</dd>
+<dt>Internet</dt><dd>Diperlukan saat pertama kali menyiapkan terminal, memasang paket, dan memakai AI.</dd></dl></section>
+</main><footer>Vycode oleh Zyvex Dev</footer></body></html>

@@ -1,4 +1,7 @@
 # Vycode
-Editor kode Android (Kotlin + Jetpack Compose) by Zyvex Dev.
+Editor kode untuk Android oleh Zyvex Dev.
 
-APK: tab **Actions** > **Build APK** > unduh artifact **Vycode-apk**.
+- Website: https://zyvex-star.github.io/vycode/
+- Unduh APK: https://github.com/zyvex-star/vycode/releases/latest/download/VycodeStudio.apk
+
+Build lokal: `gradle assembleDebug`

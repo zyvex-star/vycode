@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: [pengumuman.json]
+    paths-ignore: [pengumuman.json, 'docs/**', README.md]
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,6 +17,6 @@ jobs:
         with: { gradle-version: '8.9' }
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk VycodeStudio.apk
-      - run: gh release create "build-${{ github.run_number }}" VycodeStudio.apk --title "Vycode build ${{ github.run_number }}" --notes "APK debug" --latest
+      - run: gh release create "build-${{ github.run_number }}" VycodeStudio.apk --title "Vycode 1.0.0 (build ${{ github.run_number }})" --notes "APK Vycode 1.0.0" --latest
         env:
           GH_TOKEN: ${{ github.token }}

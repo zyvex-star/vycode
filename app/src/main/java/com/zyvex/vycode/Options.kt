@@ -44,8 +44,4 @@ fun MoreSettings() {
         Cakra.stop()
         android.widget.Toast.makeText(ctx, "API key dihapus", android.widget.Toast.LENGTH_SHORT).show()
     }
-    Setting("Tampilkan Intro Lagi", "Aktifkan") {
-        ctx.getSharedPreferences("vycode", 0).edit().putBoolean("intro", false).apply()
-        android.widget.Toast.makeText(ctx, "Intro muncul saat aplikasi dibuka lagi", android.widget.Toast.LENGTH_SHORT).show()
-    }
 }
