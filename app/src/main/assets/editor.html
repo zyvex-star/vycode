@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>*{-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;display:flex;flex-direction:column}#e{flex:1}
+#k{display:flex;overflow-x:auto;background:#17171a;flex:none}#k b{padding:11px 15px;color:#fff;font:15px monospace;white-space:pre}</style></head><body>
+<div id="e"></div><div id="k"></div>
+<script src="ace/ace.js"></script><script src="ace/ext-language_tools.js"></script><script src="ace/ext-modelist.js"></script>
+<script>
+ace.config.set('basePath','ace')
+var ed=ace.edit('e'),name=App.name()
+ed.setTheme(App.dark()?'ace/theme/one_dark':'ace/theme/chrome')
+ed.session.setMode(ace.require('ace/ext/modelist').getModeForPath(name).mode)
+ed.session.setUseWorker(false)
+ed.session.setValue(App.code())
+ed.setOptions({fontSize:App.size(),showGutter:App.lines(),enableBasicAutocompletion:true,enableLiveAutocompletion:true,enableSnippets:true,showPrintMargin:false})
+ed.on('change',function(d){
+  if(d.action=='insert'&&d.lines.length==2&&/\.html?$/i.test(name)&&ed.session.getLine(d.start.row).trim()=='!'){
+    setTimeout(function(){ed.session.replace({start:{row:d.start.row,column:0},end:{row:d.start.row+1,column:ed.session.getLine(d.start.row+1).length}},App.template());ed.gotoLine(d.start.row+9,4)},0)
+  }
+  App.change(ed.getValue())
+});
+['Tab','↶','↷','!','<','>','/','{','}','(',')','[',']',';',':','=','"',"'"].forEach(function(t){
+  var b=document.createElement('b');b.textContent=t
+  b.onpointerdown=function(e){e.preventDefault()}
+  b.onclick=function(){if(t=='Tab')ed.execCommand('indent');else if(t=='↶')ed.undo();else if(t=='↷')ed.redo();else ed.insert(t);ed.focus()}
+  k.appendChild(b)
+})
+</script></body></html>

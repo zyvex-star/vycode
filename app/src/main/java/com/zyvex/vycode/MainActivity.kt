@@ -39,6 +39,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 var dark by mutableStateOf(true)
+
+class Bridge(private val n: String, private var text: String, private val d: Boolean, private val s: Int, private val l: Boolean, private val onChange: (String) -> Unit) {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @android.webkit.JavascriptInterface fun name() = n
+    @android.webkit.JavascriptInterface fun code() = text
+    @android.webkit.JavascriptInterface fun dark() = d
+    @android.webkit.JavascriptInterface fun size() = s
+    @android.webkit.JavascriptInterface fun lines() = l
+    @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
+    @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
+}
 val Orange = Color(0xFFFF7A00)
 val Bg get() = if (dark) Color(0xFF0B0B0D) else Color(0xFFF6F6F7)
 val Panel get() = if (dark) Color(0xFF17171A) else Color.White
@@ -153,7 +164,6 @@ fun Main() {
         p.edit().putBoolean("dark", dark).putBoolean("lines", lines).putBoolean("color", color)
             .putBoolean("auto", auto).putInt("size", size).putInt("term", term).putInt("font", font).apply()
     }
-    val history = remember(file) { mutableStateListOf<String>() }
     var log by remember { mutableStateOf("") }
     var cwd by remember { mutableStateOf(root) }
 
@@ -171,35 +181,33 @@ fun Main() {
                     else Column {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             FileLogo(f, 22); T(f.name, 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f))
-                            if (history.isNotEmpty()) Ic(Icons.Outlined.Undo, m = Modifier.padding(end = 20.dp).tap { code = history.removeAt(history.lastIndex); if (auto) f.writeText(code) })
                             if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
                         }
                         if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
                             it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else "text/plain", "UTF-8", null)
-                        } else Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                            val family = listOf(FontFamily.Monospace, FontFamily.SansSerif, FontFamily.Serif)[font]
-                            val style = TextStyle(color = Fg, fontSize = size.sp, fontFamily = family, lineHeight = (size * 1.6).sp)
-                            if (lines) Text((1..code.count { it == '\n' } + 1).joinToString("\n"), Modifier.padding(end = 12.dp), style = style.copy(color = Muted))
-                            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                                BasicTextField(code, { if (it != code) { history.add(code); if (history.size > 100) history.removeAt(0) }; code = it; if (auto) f.writeText(it) }, Modifier.widthIn(min = 280.dp).heightIn(min = 400.dp), textStyle = style,
-                                    cursorBrush = SolidColor(Orange), visualTransformation = if (color) highlight else VisualTransformation.None)
-                            }
+                        } else key(f.path, dark, size, lines) {
+                            AndroidView({ c ->
+                                WebView(c).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.allowFileAccess = true
+                                    addJavascriptInterface(Bridge(f.name, code, dark, size, lines) { code = it; if (auto) f.writeText(it) }, "App")
+                                    loadUrl("file:///android_asset/editor.html")
+                                }
+                            }, Modifier.fillMaxSize(), onRelease = { it.destroy() })
                         }
                     }
                 }
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v1.3.0")
+                    Item({ Logo(48) }, "Vycode", "v2.0.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
-                    Setting("Font", listOf("Monospace", "Sans", "Serif")[font]) { font = (font + 1) % 3 }
-                    Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
+                                        Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
                     T("Editor", bold = true, m = Modifier.padding(16.dp))
                     Toggle("Line Numbers", lines) { lines = !lines }
-                    Toggle("Warna Sintaks", color) { color = !color }
-                    Toggle("Auto Save", auto) { auto = !auto }
+                                        Toggle("Auto Save", auto) { auto = !auto }
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
                     Setting("Bersihkan Riwayat", "Hapus") { log = "" }
@@ -386,6 +394,25 @@ fun FileLogo(f: File, size: Int) {
         "php" -> "php"
         "c" -> "c"
         "cpp" -> "cplusplus"
+        "rb" -> "ruby"
+        "go" -> "go"
+        "rs" -> "rust"
+        "swift" -> "swift"
+        "dart" -> "dart"
+        "cs" -> "csharp"
+        "sh" -> "bash"
+        "lua" -> "lua"
+        "r" -> "r"
+        "scala" -> "scala"
+        "pl" -> "perl"
+        "hs" -> "haskell"
+        "ex", "exs" -> "elixir"
+        "jsx", "tsx" -> "react"
+        "vue" -> "vuejs"
+        "scss" -> "sass"
+        "sql" -> "mysql"
+        "yml", "yaml" -> "yaml"
+        "xml" -> "xml"
         "json" -> "json"
         "md" -> "markdown"
         else -> null
@@ -394,6 +421,6 @@ fun FileLogo(f: File, size: Int) {
     val ctx = LocalContext.current
     val loader = remember { ImageLoader.Builder(ctx).components { add(SvgDecoder.Factory()) }.build() }
     // Logo hitam diberi latar putih agar terlihat di tema gelap
-    val back = if (logo == "json" || logo == "markdown") Color.White else Color.Transparent
+    val back = if (logo in listOf("json", "markdown", "rust", "bash")) Color.White else Color.Transparent
     AsyncImage("file:///android_asset/icons/$logo.svg", logo, loader, Modifier.size(size.dp).clip(RoundedCornerShape(4.dp)).background(back))
 }
