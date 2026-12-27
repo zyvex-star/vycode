@@ -1,16 +1,12 @@
 {
-  "id": "1.1.0",
-  "judul": "Vycode 1.1.0",
+  "id": "1.2.0",
+  "judul": "Vycode 1.2.0",
   "isi": "Ringkasan perubahan terbaru.",
   "tambah": [
-    "Pengaturan tampilan editor dan terminal",
-    "Layar tetap menyala dan file tersembunyi",
-    "Tombol cek pembaruan",
-    "Pilihan dropdown di Pengaturan"
+    "Logo untuk jauh lebih banyak jenis file",
+    "Pratinjau gambar dan SVG di daftar file",
+    "Menu Pasang Bahasa di Pengaturan"
   ],
-  "perbaiki": [
-    "Nomor versi di aplikasi mengikuti APK",
-    "Gambar website tidak lagi gepeng"
-  ],
+  "perbaiki": [],
   "link": "https://github.com/zyvex-star/vycode/releases/latest"
 }

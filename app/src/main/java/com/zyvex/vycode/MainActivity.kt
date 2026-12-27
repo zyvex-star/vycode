@@ -230,7 +230,7 @@ fun Main() {
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
                         }
                         if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
-                            it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else "text/plain", "UTF-8", null)
+                            it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else if (f.extension == "svg") "image/svg+xml" else "text/plain", "UTF-8", null)
                         } else key(f.path, dark, size, lines, Options.theme, Options.tab, Options.wrap, Options.complete) {
                             AndroidView({ c ->
                                 WebView(c).apply {
@@ -448,46 +448,3 @@ val htmlTemplate = """<!DOCTYPE html>
 </html>
 """
 
-@Composable
-fun FileLogo(f: File, size: Int) {
-    val logo = when (f.extension.lowercase()) {
-        "html", "htm" -> "html5"
-        "css" -> "css3"
-        "js" -> "javascript"
-        "ts" -> "typescript"
-        "kt", "kts" -> "kotlin"
-        "py" -> "python"
-        "java" -> "java"
-        "php" -> "php"
-        "c" -> "c"
-        "cpp" -> "cplusplus"
-        "rb" -> "ruby"
-        "go" -> "go"
-        "rs" -> "rust"
-        "swift" -> "swift"
-        "dart" -> "dart"
-        "cs" -> "csharp"
-        "sh" -> "bash"
-        "lua" -> "lua"
-        "r" -> "r"
-        "scala" -> "scala"
-        "pl" -> "perl"
-        "hs" -> "haskell"
-        "ex", "exs" -> "elixir"
-        "jsx", "tsx" -> "react"
-        "vue" -> "vuejs"
-        "scss" -> "sass"
-        "sql" -> "mysql"
-        "yml", "yaml" -> "yaml"
-        "xml" -> "xml"
-        "json" -> "json"
-        "md" -> "markdown"
-        else -> null
-    }
-    if (logo == null) return Ic(Icons.Outlined.Description, Orange, size)
-    val ctx = LocalContext.current
-    val loader = remember { ImageLoader.Builder(ctx).components { add(SvgDecoder.Factory()) }.build() }
-    // Logo hitam diberi latar putih agar terlihat di tema gelap
-    val back = if (logo in listOf("json", "markdown", "rust", "bash")) Color.White else Color.Transparent
-    AsyncImage("file:///android_asset/icons/$logo.svg", logo, loader, Modifier.size(size.dp).clip(RoundedCornerShape(4.dp)).background(back))
-}

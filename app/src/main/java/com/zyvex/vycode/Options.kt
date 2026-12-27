@@ -44,6 +44,33 @@ object Options {
         .putBoolean("awake", awake).putBoolean("hidden", hidden).apply()
 }
 
+val languages = listOf(
+    "JavaScript (bawaan)" to "nodejs npm",
+    "TypeScript" to "nodejs npm && npm i -g typescript",
+    "Python" to "python3 py3-pip",
+    "PHP" to "php83",
+    "Java" to "openjdk21",
+    "C / C++" to "build-base",
+    "C#" to "dotnet8-sdk",
+    "Go" to "go",
+    "Rust" to "rust cargo",
+    "Ruby" to "ruby",
+    "Lua" to "lua5.4",
+    "Perl" to "perl",
+    "R" to "R",
+    "Zig" to "zig",
+    "Nim" to "nim",
+    "Crystal" to "crystal",
+    "Elixir" to "elixir",
+    "Erlang" to "erlang",
+    "Haskell" to "ghc",
+    "OCaml" to "ocaml",
+    "Fortran" to "gfortran",
+    "Assembly" to "nasm",
+    "Lisp" to "sbcl",
+    "Tcl" to "tcl",
+    "SQL" to "sqlite")
+
 @Composable
 fun MoreSettings() {
     val ctx = LocalContext.current
@@ -70,6 +97,12 @@ fun MoreSettings() {
     Toggle("Tampilkan File Tersembunyi", Options.hidden) { Options.hidden = !Options.hidden; save() }
     Setting("Cek Pembaruan", "Buka") {
         runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/zyvex-star/vycode/releases/latest"))) }
+    }
+    T("Bahasa Pemrograman", bold = true, m = Modifier.padding(16.dp))
+    Dropdown("Pasang Bahasa", languages.map { it.first }, -1) { i ->
+        val ready = Shell.running
+        if (ready) Shell.send("vyd i ${languages[i].second}")
+        android.widget.Toast.makeText(ctx, if (ready) "Dipasang di Terminal" else "Buka tab Terminal sampai siap, lalu pilih lagi", android.widget.Toast.LENGTH_LONG).show()
     }
     AiSettings()
     T("Data", bold = true, m = Modifier.padding(16.dp))
