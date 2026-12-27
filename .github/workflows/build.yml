@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,5 +16,6 @@ jobs:
         with: { gradle-version: '8.9' }
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk VycodeStudio.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: VycodeZyvex, path: VycodeStudio.apk }
+      - run: gh release create "build-${{ github.run_number }}" VycodeStudio.apk --title "Vycode build ${{ github.run_number }}" --notes "APK debug" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

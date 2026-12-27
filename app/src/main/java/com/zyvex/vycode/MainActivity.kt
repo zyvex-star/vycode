@@ -167,6 +167,9 @@ fun Main() {
             .putBoolean("auto", auto).putInt("size", size).putInt("term", term).putInt("font", font).apply()
     }
     var log by remember { mutableStateOf("") }
+    val tabs = remember { mutableStateListOf<File>() }
+    val drafts = remember { mutableMapOf<String, String>() }
+    var server by remember { mutableStateOf(false) }
     var cwd by remember { mutableStateOf(root) }
 
     Column(Modifier.fillMaxSize()) {
@@ -175,19 +178,41 @@ fun Main() {
                 0 -> Home(root, dir, { dir = it }, { f ->
                     val text = if (f.length() > 1_000_000) null else runCatching { f.readText() }.getOrNull()
                     if (text == null || '\u0000' in text) Toast.makeText(ctx, "File terlalu besar atau bukan teks", Toast.LENGTH_SHORT).show()
-                    else { file = f; code = text; preview = false; tab = 2 }
+                    else { if (f !in tabs) tabs.add(f); file = f; code = drafts[f.path] ?: text; preview = false; server = false; tab = 2 }
                 }) { gone ->
+                    tabs.removeAll { it == gone || it.path.startsWith(gone.path + "/") }
+                    drafts.keys.removeAll { it == gone.path || it.startsWith(gone.path + "/") }
                     if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
                     if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
                 }
                 1 -> VyTerminal(root, term)
                 2 -> {
                     val f = file
-                    if (f == null) Empty("Belum ada file dibuka.\nBuat atau pilih file di Beranda.")
+                    if (server) LocalPreview { server = false }
+                    else if (f == null) Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                        T("Belum ada file dibuka.\nBuat atau pilih file di Beranda.", color = Muted, center = true)
+                        Pill("Buka localhost", Modifier.padding(top = 20.dp).width(200.dp)) { server = true }
+                    }
                     else Column {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        fun show(x: File) { file = x; code = drafts[x.path] ?: runCatching { x.readText() }.getOrDefault(""); preview = false }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Panel)) {
+                            tabs.toList().forEach { x ->
+                                Row(Modifier.background(if (x == f) Bg else Panel).tap { show(x) }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FileLogo(x, 16)
+                                    T(x.name, 12, if (x == f) Fg else Muted, m = Modifier.padding(horizontal = 8.dp))
+                                    T("×", 18, Muted, m = Modifier.tap {
+                                        val i = tabs.indexOf(x)
+                                        tabs.remove(x)
+                                        drafts.remove(x.path)
+                                        if (x == f) { val next = tabs.getOrNull(i.coerceAtMost(tabs.lastIndex)); if (next != null) show(next) else file = null }
+                                    }.padding(horizontal = 4.dp))
+                                }
+                            }
+                        }
+                        Row(Modifier.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             FileLogo(f, 22); T(f.name, 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f))
-                            if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
+                            if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); drafts.remove(f.path); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
+                            Ic(Icons.Outlined.Language, m = Modifier.padding(end = 20.dp).tap { server = true })
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
                         }
                         if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
@@ -199,17 +224,17 @@ fun Main() {
                                     setBackgroundColor(if (dark) 0xFF282C34.toInt() else -1)
                                     settings.javaScriptEnabled = true
                                     settings.allowFileAccess = true
-                                    addJavascriptInterface(Bridge(f.name, code, dark, size, lines) { code = it; if (auto) f.writeText(it) }, "App")
+                                    addJavascriptInterface(Bridge(f.name, code, dark, size, lines) { if (file == f) code = it; if (auto) f.writeText(it) else drafts[f.path] = it }, "App")
                                     loadUrl("file:///android_asset/editor.html")
                                 }
                             }, Modifier.fillMaxSize(), onRelease = { it.destroy() })
                         }
                     }
                 }
-                3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
+                3 -> GitScreen(root, dir) { tab = 1 }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.3.1")
+                    Item({ Logo(48) }, "Vycode", "v2.5.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -244,7 +269,7 @@ fun Item(lead: @Composable () -> Unit, title: String, sub: String, onClick: () -
     Row(Modifier.fillMaxWidth().tap(onClick).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         lead()
         Column(Modifier.padding(start = 16.dp).weight(1f)) { T(title); T(sub, 11, Muted) }
-        if (onDelete != null) Ic(Icons.Outlined.Delete, Muted, m = Modifier.tap(onDelete))
+        if (onDelete != null) Ic(Icons.Outlined.MoreVert, Muted, m = Modifier.tap(onDelete))
     }
 
 @Composable
@@ -267,6 +292,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
     var version by remember { mutableIntStateOf(0) }
     var form by remember { mutableStateOf(false) }
     var doomed by remember { mutableStateOf<File?>(null) }
+    var menu by remember { mutableStateOf<File?>(null) }
     var name by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -313,13 +339,14 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
             if (dir == base) T(if (inHp) base.name else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
             if (inHp) T("Ganti folder", 13, Orange, m = Modifier.tap { pick.launch(null) }.padding(16.dp, 6.dp))
+            FileTools(dir, menu, { menu = null }, { doomed = it }, removed) { version++ }
             if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
                 files.filter { it.name.contains(query, ignoreCase = true) }.forEach { f ->
                     Item({ if (f.isDirectory) Ic(Icons.Outlined.Folder, Orange, 34) else FileLogo(f, 34) }, f.name,
-                        if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { doomed = f }
+                        if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { menu = f }
                 }
             }
         }

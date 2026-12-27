@@ -156,3 +156,35 @@ fun VyTerminal(projects: File, size: Int) {
         }
     }
 }
+
+@Composable
+fun LocalPreview(back: () -> Unit) {
+    val prefs = LocalContext.current.getSharedPreferences("vycode", 0)
+    var address by remember { mutableStateOf(prefs.getString("url", null) ?: "localhost:5173") }
+    var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    fun open() {
+        val url = address.trim().let { if ("://" in it) it else "http://$it" }
+        prefs.edit().putString("url", address.trim()).apply()
+        web?.loadUrl(url)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("‹", 24, Orange, m = Modifier.tap(back).padding(end = 14.dp))
+            BasicTextField(address, { address = it }, Modifier.weight(1f).background(Panel).padding(10.dp), singleLine = true,
+                textStyle = TextStyle(color = Fg, fontSize = 14.sp), cursorBrush = SolidColor(Orange),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onGo = { open() }))
+            T("↻", 22, Orange, m = Modifier.tap { open() }.padding(start = 14.dp))
+        }
+        androidx.compose.ui.viewinterop.AndroidView({ c ->
+            android.webkit.WebView(c).apply {
+                layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                webViewClient = android.webkit.WebViewClient()
+                web = this
+                open()
+            }
+        }, Modifier.fillMaxSize(), onRelease = { it.destroy() })
+    }
+}
