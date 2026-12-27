@@ -31,6 +31,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,7 +170,7 @@ fun Main() {
                     if (f == null) Empty("Belum ada file dibuka.\nBuat atau pilih file di Beranda.")
                     else Column {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            T(f.name, 18, bold = true, m = Modifier.weight(1f))
+                            FileLogo(f, 22); T(f.name, 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f))
                             if (history.isNotEmpty()) Ic(Icons.Outlined.Undo, m = Modifier.padding(end = 20.dp).tap { code = history.removeAt(history.lastIndex); if (auto) f.writeText(code) })
                             if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
@@ -188,7 +191,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v1.2.0")
+                    Item({ Logo(48) }, "Vycode", "v1.3.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                     Setting("Font", listOf("Monospace", "Sans", "Serif")[font]) { font = (font + 1) % 3 }
@@ -200,6 +203,7 @@ fun Main() {
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
                     Setting("Bersihkan Riwayat", "Hapus") { log = "" }
+                    T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
         }
@@ -263,7 +267,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
                 files.filter { it.name.contains(query, ignoreCase = true) }.forEach { f ->
-                    Item({ Ic(if (f.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description, Orange, 34) }, f.name,
+                    Item({ if (f.isDirectory) Ic(Icons.Outlined.Folder, Orange, 34) else FileLogo(f, 34) }, f.name,
                         if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { doomed = f }
                 }
             }
@@ -291,7 +295,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
                 else if (f.exists()) error = "Nama sudah dipakai"
                 else if (!runCatching { if (folder) f.mkdir() else f.createNewFile() }.getOrDefault(false)) error = "Gagal membuat"
                 else {
-                    if (!folder && f.extension == "html") f.writeText("<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Proyek</title>\n</head>\n<body>\n  <h1>Halo</h1>\n</body>\n</html>\n")
+                    if (!folder && f.extension.lowercase() in listOf("html", "htm")) f.writeText(htmlTemplate)
                     form = false; version++; if (!folder) open(f)
                 }
             }.padding(12.dp))
@@ -327,6 +331,7 @@ fun Terminal(root: File, cwd: File, setCwd: (File) -> Unit, log: String, setLog:
         cmd = ""
         val next = "$log$prompt$c\n"
         if (c == "clear") setLog("")
+        else if (c == "help") setLog("${next}Perintah: ls, cd, pwd, cat, mkdir, touch, cp, mv, rm, echo, grep, clear\nBelum tersedia: npm, node, git, python\n")
         else if (c == "cd" || c.startsWith("cd ")) {
             val arg = c.drop(2).trim()
             val to = (if (arg.isEmpty() || arg == "~") root else if (arg.startsWith("/")) File(arg) else File(cwd, arg)).canonicalFile
@@ -353,4 +358,42 @@ fun Terminal(root: File, cwd: File, setCwd: (File) -> Unit, log: String, setLog:
                 keyboardActions = KeyboardActions(onDone = { run() }))
         }
     }
+}
+
+val htmlTemplate = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    
+</body>
+</html>
+"""
+
+@Composable
+fun FileLogo(f: File, size: Int) {
+    val logo = when (f.extension.lowercase()) {
+        "html", "htm" -> "html5"
+        "css" -> "css3"
+        "js" -> "javascript"
+        "ts" -> "typescript"
+        "kt", "kts" -> "kotlin"
+        "py" -> "python"
+        "java" -> "java"
+        "php" -> "php"
+        "c" -> "c"
+        "cpp" -> "cplusplus"
+        "json" -> "json"
+        "md" -> "markdown"
+        else -> null
+    }
+    if (logo == null) return Ic(Icons.Outlined.Description, Orange, size)
+    val ctx = LocalContext.current
+    val loader = remember { ImageLoader.Builder(ctx).components { add(SvgDecoder.Factory()) }.build() }
+    // Logo hitam diberi latar putih agar terlihat di tema gelap
+    val back = if (logo == "json" || logo == "markdown") Color.White else Color.Transparent
+    AsyncImage("file:///android_asset/icons/$logo.svg", logo, loader, Modifier.size(size.dp).clip(RoundedCornerShape(4.dp)).background(back))
 }
