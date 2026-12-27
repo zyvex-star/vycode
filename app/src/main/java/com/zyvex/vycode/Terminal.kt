@@ -34,13 +34,36 @@ esac
 
 // Sesi disimpan di luar layar supaya tetap hidup saat pindah tab
 object Shell {
-    var log by mutableStateOf("")
+    private val history = ArrayDeque<ByteArray>()
+    var sink: ((ByteArray) -> Unit)? = null
+    private var cols = 80
+    private var rows = 24
     var running by mutableStateOf(false)
     var busy by mutableStateOf(false)
     private var proc: Process? = null
     private val main = Handler(Looper.getMainLooper())
 
-    private fun print(s: String) = main.post { log = (log + s.replace(Regex("\u001B\\[[0-9;?]*[A-Za-z]"), "").replace("\r\n", "\n").replace('\r', '\n')).takeLast(20000) }
+    private fun emit(b: ByteArray) {
+        main.post {
+            history.addLast(b)
+            var total = history.sumOf { it.size }
+            while (total > 200_000 && history.size > 1) total -= history.removeFirst().size
+            sink?.invoke(b)
+        }
+    }
+    private fun print(s: String) = emit(s.replace("\n", "\r\n").toByteArray())
+    fun attach(out: (ByteArray) -> Unit) { history.forEach(out); sink = out }
+    fun clear() { history.clear() }
+
+    fun resize(ctx: Context, c: Int, r: Int) {
+        if (c == cols && r == rows) return
+        cols = c; rows = r
+        val fs = File(ctx.filesDir, "alpine")
+        val tty = File(fs, "tmp/tty")
+        if (running && tty.exists()) thread {
+            runCatching { proot(ctx, listOf("-r", fs.path, "-b", "/dev", "/bin/stty", "-F", tty.readText().trim(), "cols", "$c", "rows", "$r")).waitFor() }
+        }
+    }
 
     private fun proot(ctx: Context, args: List<String>): Process {
         val bin = File(ctx.filesDir, "bin").apply { mkdirs() }
@@ -90,19 +113,22 @@ object Shell {
                 install(ctx, fs)
                 File(fs, "root/projects").mkdirs()
                 File(fs, "root/hp").mkdirs()
+                File(fs, "usr/local/bin").mkdirs()
+                mapOf("vyd" to VYD, "cakra" to agent("cakra", "curl python3 git"), "karsa" to agent("karsa", "curl python3 git gcompat libgcc"))
+                    .forEach { (name, text) -> File(fs, "usr/local/bin/$name").apply { writeText(text); setExecutable(true) } }
                 val p = proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
-                    "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", "/root/projects", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
-                    "TERM=dumb", "PS1=vycode:\\w\\$ ",
-                    PATHS, "/usr/bin/script", "-qfc", "/bin/sh -i", "/dev/null"))
+                    "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", "/root", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
+                    "TERM=xterm-256color", "COLORTERM=truecolor", "PS1=vycode:\\w \\$ ",
+                    PATHS, "/usr/bin/script", "-qfc", "stty cols $cols rows $rows; tty > /tmp/tty; exec /bin/sh -i", "/dev/null"))
                 proc = p
                 main.post { running = true; busy = false }
                 print("Vycode Terminal siap. Ketik help.\n")
-                val reader = p.inputStream.reader()
-                val buf = CharArray(4096)
+                val input = p.inputStream
+                val buf = ByteArray(4096)
                 while (true) {
-                    val n = reader.read(buf)
+                    val n = input.read(buf)
                     if (n < 0) break
-                    print(String(buf, 0, n))
+                    emit(buf.copyOf(n))
                 }
                 print("Sesi selesai.\n")
             } catch (e: Exception) {
@@ -113,47 +139,74 @@ object Shell {
         }
     }
 
-    // PTY menampilkan sendiri perintah yang diketik
-    fun send(cmd: String) = write("$cmd\n")
+    fun send(cmd: String) = write("$cmd\r")
 
-    fun interrupt() = write("\u0003")
-
-    private fun write(s: String) {
-        thread { runCatching { proc?.outputStream?.run { write(s.toByteArray()); flush() } } }
+    fun write(text: String) {
+        thread { runCatching { proc?.outputStream?.run { write(text.toByteArray()); flush() } } }
     }
 
     fun stop() { proc?.destroy() }
 }
 
+// Dipasang otomatis saat pertama kali dipanggil
+private fun agent(name: String, deps: String) = """#!/bin/sh
+B=/root/.local/bin/$name
+if [ ! -x "${'$'}B" ]; then
+  echo "Memasang $name..."
+  apk add $deps || exit 1
+  curl -fsSL https://raw.githubusercontent.com/zyvex-star/$name/main/install.sh -o /tmp/$name.sh || exit 1
+  ${name.uppercase()}_INSTALL_DIR=/root/.local/bin sh /tmp/$name.sh || exit 1
+fi
+exec "${'$'}B" "${'$'}@"
+"""
+
+class Bridge2(private val ctx: Context, private val web: android.webkit.WebView, private val projects: File, private val font: Int) {
+    private val main = Handler(Looper.getMainLooper())
+    @android.webkit.JavascriptInterface fun size() = font
+    @android.webkit.JavascriptInterface fun input(s: String) = Shell.write(s)
+    @android.webkit.JavascriptInterface fun resize(c: Int, r: Int) { main.post { Shell.resize(ctx, c, r) } }
+    @android.webkit.JavascriptInterface fun ready(c: Int, r: Int) {
+        main.post {
+            Shell.resize(ctx, c, r)
+            Shell.attach { web.evaluateJavascript("out('${android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)}')", null) }
+            Shell.start(ctx, projects)
+        }
+    }
+    @android.webkit.JavascriptInterface fun clipboard(): String =
+        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
+}
+
+// Keyboard tanpa saran kata agar ketikan tidak dobel
+class TermView(c: Context) : android.webkit.WebView(c) {
+    override fun onCreateInputConnection(info: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
+        val connection = super.onCreateInputConnection(info)
+        info.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        return connection
+    }
+}
+
 @Composable
 fun VyTerminal(projects: File, size: Int) {
     val ctx = LocalContext.current.applicationContext
-    var cmd by remember { mutableStateOf("") }
-    val scroll = rememberScrollState()
-    LaunchedEffect(Unit) { Shell.start(ctx, projects) }
-    LaunchedEffect(Shell.log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.padding(16.dp)) {
-            T("Vycode Terminal", 16, Color.White, true, Modifier.weight(1f))
-            if (Shell.running) T("Ctrl+C", color = Orange, bold = true, m = Modifier.tap { Shell.interrupt() }.padding(end = 24.dp))
-            T(if (Shell.busy) "Menyiapkan..." else if (Shell.running) "Stop" else "Mulai", color = Orange,
+        Row(Modifier.padding(16.dp, 10.dp), Arrangement.spacedBy(20.dp)) {
+            T("Terminal", 16, Color.White, true, Modifier.weight(1f))
+            listOf("Karsa" to "karsa", "Cakra" to "cakra").forEach { (label, cmd) ->
+                T(label, color = Orange, bold = true, m = Modifier.tap { if (Shell.running) Shell.send(cmd) })
+            }
+            T(if (Shell.busy) "Menyiapkan..." else if (Shell.running) "Stop" else "Mulai", color = Muted,
                 m = Modifier.tap { if (Shell.running) Shell.stop() else Shell.start(ctx, projects) })
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp)) { T(Shell.log, size, Color.White, mono = true) }
-        Row(Modifier.padding(12.dp)) {
-            T("› ", size, Color(0xFFA6E22E), mono = true)
-            BasicTextField(cmd, { cmd = it }, Modifier.weight(1f), singleLine = true, enabled = Shell.running,
-                textStyle = TextStyle(color = Color.White, fontSize = size.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Orange),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onSend = {
-                    when (cmd.trim()) {
-                        "clear" -> Shell.log = ""
-                        "help" -> Shell.log += "help\nPasang paket: vyd i git\nHapus: vyd rm git | Cari: vyd s python\nTersedia: node, npm, ls, cd, cat, mkdir, rm, cp, mv\n"
-                        else -> Shell.send(cmd)
-                    }
-                    cmd = ""
-                }))
-        }
+        androidx.compose.ui.viewinterop.AndroidView({ c ->
+            TermView(c).apply {
+                layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+                setBackgroundColor(android.graphics.Color.BLACK)
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = true
+                addJavascriptInterface(Bridge2(ctx, this, projects, size), "App")
+                loadUrl("file:///android_asset/term.html")
+            }
+        }, Modifier.fillMaxWidth().weight(1f), onRelease = { Shell.sink = null; it.destroy() })
     }
 }
 

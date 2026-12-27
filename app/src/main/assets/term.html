@@ -1,0 +1,20 @@
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><link rel="stylesheet" href="xterm/xterm.css">
+<style>*{-webkit-tap-highlight-color:transparent}body{margin:0;position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;background:#000}
+#t{flex:1;min-height:0;padding:4px}#k{display:flex;overflow-x:auto;background:#17171a;flex:none}#k b{padding:11px 14px;color:#fff;font:14px monospace}#k b.on{color:#ff7a00}</style></head><body>
+<div id="t"></div><div id="k"></div><script src="xterm/xterm.js"></script><script src="xterm/addon-fit.js"></script><script>
+var term=new Terminal({fontSize:App.size(),cursorBlink:true,scrollback:3000}),fit=new FitAddon.FitAddon(),ctrl=false,timer
+term.loadAddon(fit);term.open(t);fit.fit()
+function send(d){if(ctrl&&d.length==1){d=String.fromCharCode(d.toUpperCase().charCodeAt(0)&31);toggle()}App.input(d)}
+term.onData(send)
+function out(b){var s=atob(b),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);term.write(a)}
+var cb
+function toggle(){ctrl=!ctrl;cb.className=ctrl?'on':''}
+var keys={ESC:'\x1b',TAB:'\t',CTRL:null,'^C':'\x03','↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','/':'/','-':'-','|':'|','~':'~',TEMPEL:''}
+Object.keys(keys).forEach(function(n){
+  var b=document.createElement('b');b.textContent=n;if(n=='CTRL')cb=b
+  b.onpointerdown=function(e){e.preventDefault()}
+  b.onclick=function(){if(n=='CTRL')toggle();else if(n=='TEMPEL')term.paste(App.clipboard());else App.input(keys[n])}
+  k.appendChild(b)})
+window.onresize=function(){clearTimeout(timer);timer=setTimeout(function(){fit.fit();App.resize(term.cols,term.rows)},250)}
+App.ready(term.cols,term.rows)
+</script></body></html>

@@ -234,7 +234,7 @@ fun Main() {
                 3 -> GitScreen(root, dir) { tab = 1 }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.5.0")
+                    Item({ Logo(48) }, "Vycode", "v2.6.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -243,7 +243,7 @@ fun Main() {
                                         Toggle("Auto Save", auto) { auto = !auto }
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
-                    Setting("Bersihkan Riwayat", "Hapus") { Shell.log = "" }
+                    Setting("Bersihkan Riwayat", "Hapus") { Shell.clear() }
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
@@ -326,6 +326,13 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
         }
         else Toast.makeText(ctx, "Izin penyimpanan ditolak. Aktifkan di Setelan > Aplikasi.", Toast.LENGTH_LONG).show()
     }
+    val expanded = remember { mutableStateListOf<String>() }
+    var target by remember(dir) { mutableStateOf(dir) }
+    if (!target.isDirectory) target = dir
+    fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty()
+        .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+        .flatMap { listOf(it to depth) + if (it.isDirectory && it.path in expanded) tree(it, depth + 1) else emptyList() }
+    val nodes = remember(dir, version, expanded.toList()) { tree(dir, 0) }
     BackHandler(dir != base) { go(dir.parentFile!!) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -339,21 +346,30 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
             if (dir == base) T(if (inHp) base.name else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
             if (inHp) T("Ganti folder", 13, Orange, m = Modifier.tap { pick.launch(null) }.padding(16.dp, 6.dp))
-            FileTools(dir, menu, { menu = null }, { doomed = it }, removed) { version++ }
+            FileTools(target, menu, { menu = null }, { doomed = it }, removed) { version++ }
             if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
-                files.filter { it.name.contains(query, ignoreCase = true) }.forEach { f ->
-                    Item({ if (f.isDirectory) Ic(Icons.Outlined.Folder, Orange, 34) else FileLogo(f, 34) }, f.name,
-                        if (f.isDirectory) "Folder" else "${f.length()} B", { if (f.isDirectory) go(f) else open(f) }) { menu = f }
+                nodes.filter { it.first.name.contains(query, ignoreCase = true) }.forEach { (f, depth) ->
+                    val opened = f.path in expanded
+                    Row(Modifier.fillMaxWidth().background(if (f == target) Panel else Bg).tap {
+                        if (!f.isDirectory) open(f)
+                        else if (opened) { expanded.remove(f.path); target = f.parentFile!! }
+                        else { expanded.add(f.path); target = f }
+                    }.padding(start = (12 + depth * 18).dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(if (!f.isDirectory) "" else if (opened) "▾" else "▸", 14, Muted, m = Modifier.width(18.dp))
+                        if (f.isDirectory) Ic(Icons.Outlined.Folder, Orange, 20) else FileLogo(f, 20)
+                        T(f.name, m = Modifier.padding(start = 10.dp).weight(1f))
+                        Ic(Icons.Outlined.MoreVert, Muted, 20, Modifier.tap { menu = f })
+                    }
                 }
             }
         }
         Box(Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).clip(CircleShape).background(Orange).tap { name = ""; error = ""; form = true }, Alignment.Center) { Ic(Icons.Outlined.Add, Color.Black, 28) }
     }
     if (form) AlertDialog(onDismissRequest = { form = false }, containerColor = Panel,
-        title = { T("Buat baru", 18, bold = true) },
+        title = { T("Buat di ${target.name}", 18, bold = true) },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,7 +384,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
         confirmButton = {
             T("Buat", color = Orange, bold = true, m = Modifier.tap {
                 val n = name.trim()
-                val f = File(dir, n)
+                val f = File(target, n)
                 if (n.isEmpty() || "/" in n || n == "." || n == "..") error = "Nama tidak valid"
                 else if (f.exists()) error = "Nama sudah dipakai"
                 else if (!runCatching { if (folder) f.mkdir() else f.createNewFile() }.getOrDefault(false)) error = "Gagal membuat"
