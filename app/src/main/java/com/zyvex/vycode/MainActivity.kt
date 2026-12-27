@@ -174,7 +174,7 @@ fun Main() {
                     if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
                     if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
                 }
-                1 -> Terminal(root, cwd, { cwd = it }, log, { log = it }, term)
+                1 -> UbuntuTerminal(root, term)
                 2 -> {
                     val f = file
                     if (f == null) Empty("Belum ada file dibuka.\nBuat atau pilih file di Beranda.")
@@ -203,7 +203,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.0.1")
+                    Item({ Logo(48) }, "Vycode", "v2.1.1")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -212,7 +212,7 @@ fun Main() {
                                         Toggle("Auto Save", auto) { auto = !auto }
                     T("Terminal", bold = true, m = Modifier.padding(16.dp))
                     Setting("Ukuran Font Terminal", "${term}px") { term = if (term >= 18) 10 else term + 2 }
-                    Setting("Bersihkan Riwayat", "Hapus") { log = "" }
+                    Setting("Bersihkan Riwayat", "Hapus") { Ubuntu.log = "" }
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
@@ -316,57 +316,6 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
             title = { T("Hapus ${f.name}?", 18, bold = true) }, text = { T("Tidak bisa dibatalkan.", color = Muted) },
             confirmButton = { T("Hapus", color = Orange, bold = true, m = Modifier.tap { f.deleteRecursively(); removed(f); doomed = null; version++ }.padding(12.dp)) },
             dismissButton = { T("Batal", color = Muted, m = Modifier.tap { doomed = null }.padding(12.dp)) })
-    }
-}
-
-fun shell(cmd: String, dir: File): String = runCatching {
-    val proc = ProcessBuilder("timeout", "10", "sh", "-c", cmd).directory(dir).redirectErrorStream(true).start()
-    proc.outputStream.close()
-    val out = proc.inputStream.bufferedReader().useLines { it.take(500).joinToString("\n") }
-    proc.destroy()
-    out
-}.getOrElse { "Error: ${it.message}" }
-
-@Composable
-fun Terminal(root: File, cwd: File, setCwd: (File) -> Unit, log: String, setLog: (String) -> Unit, size: Int) {
-    var cmd by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
-    val prompt = "~" + cwd.path.removePrefix(root.path) + " $ "
-    LaunchedEffect(log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-    fun run() {
-        val c = cmd.trim()
-        if (c.isEmpty() || busy) return
-        cmd = ""
-        val next = "$log$prompt$c\n"
-        if (c == "clear") setLog("")
-        else if (c == "help") setLog("${next}Perintah: ls, cd, pwd, cat, mkdir, touch, cp, mv, rm, echo, grep, clear\nBelum tersedia: npm, node, git, python\n")
-        else if (c == "cd" || c.startsWith("cd ")) {
-            val arg = c.drop(2).trim()
-            val to = (if (arg.isEmpty() || arg == "~") root else if (arg.startsWith("/")) File(arg) else File(cwd, arg)).canonicalFile
-            if (to.isDirectory) { setCwd(to); setLog(next) } else setLog("${next}cd: folder tidak ditemukan\n")
-        } else {
-            busy = true
-            setLog(next)
-            scope.launch {
-                try {
-                    val out = withContext(Dispatchers.IO) { shell(c, cwd) }
-                    setLog(if (out.isEmpty()) next else "$next$out\n")
-                } finally { busy = false }
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        T("Terminal", 16, Color.White, true, Modifier.padding(16.dp))
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp)) { T(log, size, Color.White, mono = true) }
-        Row(Modifier.padding(12.dp)) {
-            T(if (busy) "… " else prompt, size, Color(0xFFA6E22E), mono = true)
-            BasicTextField(cmd, { cmd = it }, Modifier.weight(1f), singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = size.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Orange),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onDone = { run() }))
-        }
     }
 }
 
