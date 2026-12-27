@@ -90,11 +90,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
+    val prefs = LocalContext.current.getSharedPreferences("vycode", 0)
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
-        0 -> Splash { screen = 1 }
-        in 1..3 -> Intro(screen - 1) { screen = it }
-        else -> Main()
+        0 -> Splash { screen = if (prefs.getBoolean("intro", false)) 4 else 1 }
+        in 1..3 -> Intro(screen - 1) { screen = it; if (it == 4) prefs.edit().putBoolean("intro", true).apply() }
+        else -> { Main(); Notice() }
     }
 }
 
@@ -172,25 +173,42 @@ fun Main() {
     var server by remember { mutableStateOf(false) }
     var cwd by remember { mutableStateOf(root) }
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                0 -> Home(root, dir, { dir = it }, { f ->
+    var workspace by remember { mutableStateOf<File?>(null) }
+    var sidebar by remember { mutableStateOf(true) }
+    fun openFile(f: File) {
                     val text = if (f.length() > 1_000_000) null else runCatching { f.readText() }.getOrNull()
                     if (text == null || '\u0000' in text) Toast.makeText(ctx, "File terlalu besar atau bukan teks", Toast.LENGTH_SHORT).show()
                     else { if (f !in tabs) tabs.add(f); file = f; code = drafts[f.path] ?: text; preview = false; server = false; tab = 2 }
-                }) { gone ->
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                0 -> Home(root, dir, { dir = it }, { openFile(it) }, { d -> workspace = d; dir = d; server = false; sidebar = true; tab = 2 }) { gone ->
+                    if (workspace?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) workspace = null
                     tabs.removeAll { it == gone || it.path.startsWith(gone.path + "/") }
                     drafts.keys.removeAll { it == gone.path || it.startsWith(gone.path + "/") }
                     if (file?.let { it == gone || it.path.startsWith(gone.path + "/") } == true) file = null
                     if (cwd == gone || cwd.path.startsWith(gone.path + "/")) cwd = root
                 }
                 1 -> VyTerminal(root, term)
-                2 -> {
+                2 -> Column {
+                    val opened = workspace
+                    if (opened != null) Row(Modifier.fillMaxWidth().padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T("☰", 20, Orange, m = Modifier.tap { sidebar = !sidebar }.padding(end = 14.dp))
+                        T(opened.name, 15, bold = true, m = Modifier.weight(1f))
+                        T("✕", 20, m = Modifier.tap {
+                            if (!auto && drafts.isNotEmpty()) Toast.makeText(ctx, "Simpan dulu atau tutup tab yang belum disimpan", Toast.LENGTH_LONG).show()
+                            else { workspace = null; file = null; tabs.clear(); server = false; tab = 0 }
+                        }.padding(horizontal = 8.dp))
+                    }
+                    Row(Modifier.weight(1f)) {
+                    if (opened != null && sidebar) Explorer(opened, file) { openFile(it); sidebar = false }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
                     val f = file
                     if (server) LocalPreview { server = false }
                     else if (f == null) Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                        T("Belum ada file dibuka.\nBuat atau pilih file di Beranda.", color = Muted, center = true)
+                        T("Belum ada file dibuka.\nPilih file di pohon folder atau di Beranda.", color = Muted, center = true)
                         Pill("Buka localhost", Modifier.padding(top = 20.dp).width(200.dp)) { server = true }
                     }
                     else Column {
@@ -231,10 +249,12 @@ fun Main() {
                         }
                     }
                 }
+                    }
+                }
                 3 -> GitScreen(root, dir) { tab = 1 }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.6.0")
+                    Item({ Logo(48) }, "Vycode", "v2.7.0")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -288,7 +308,7 @@ fun Toggle(name: String, on: Boolean, onClick: () -> Unit) =
     }
 
 @Composable
-fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, removed: (File) -> Unit) {
+fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor: (File) -> Unit, removed: (File) -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var form by remember { mutableStateOf(false) }
     var doomed by remember { mutableStateOf<File?>(null) }
@@ -327,6 +347,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
         else Toast.makeText(ctx, "Izin penyimpanan ditolak. Aktifkan di Setelan > Aplikasi.", Toast.LENGTH_LONG).show()
     }
     val expanded = remember { mutableStateListOf<String>() }
+    var choose by remember { mutableStateOf<File?>(null) }
     var target by remember(dir) { mutableStateOf(dir) }
     if (!target.isDirectory) target = dir
     fun tree(d: File, depth: Int): List<Pair<File, Int>> = d.listFiles().orEmpty()
@@ -355,8 +376,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
                     val opened = f.path in expanded
                     Row(Modifier.fillMaxWidth().background(if (f == target) Panel else Bg).tap {
                         if (!f.isDirectory) open(f)
-                        else if (opened) { expanded.remove(f.path); target = f.parentFile!! }
-                        else { expanded.add(f.path); target = f }
+                        else choose = f
                     }.padding(start = (12 + depth * 18).dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         T(if (!f.isDirectory) "" else if (opened) "▾" else "▸", 14, Muted, m = Modifier.width(18.dp))
                         if (f.isDirectory) Ic(Icons.Outlined.Folder, Orange, 20) else FileLogo(f, 20)
@@ -367,6 +387,19 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
             }
         }
         Box(Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp).clip(CircleShape).background(Orange).tap { name = ""; error = ""; form = true }, Alignment.Center) { Ic(Icons.Outlined.Add, Color.Black, 28) }
+    }
+    choose?.let { d ->
+        AlertDialog(onDismissRequest = { choose = null }, containerColor = Panel, confirmButton = {},
+            title = { T(d.name, 16, bold = true) },
+            text = {
+                Column {
+                    Action("Buka di Editor") { choose = null; editor(d) }
+                    Action(if (d.path in expanded) "Tutup cabang" else "Lihat cabang") {
+                        if (d.path in expanded) { expanded.remove(d.path); target = d.parentFile!! } else { expanded.add(d.path); target = d }
+                        choose = null
+                    }
+                }
+            })
     }
     if (form) AlertDialog(onDismissRequest = { form = false }, containerColor = Panel,
         title = { T("Buat di ${target.name}", 18, bold = true) },
