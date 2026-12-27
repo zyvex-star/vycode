@@ -18,7 +18,7 @@ import java.io.File
 import java.net.URL
 import kotlin.concurrent.thread
 
-private const val ROOTFS = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz"
+private const val ROOTFS = "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.8-aarch64.tar.gz"
 private const val PATHS = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 private val VYD = """#!/bin/sh
 c="${'$'}1"; [ ${'$'}# -gt 0 ] && shift

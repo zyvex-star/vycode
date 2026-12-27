@@ -209,7 +209,7 @@ fun Main() {
                 3 -> Column { Header("Git"); Empty("Fitur Git belum tersedia.") }
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
-                    Item({ Logo(48) }, "Vycode", "v2.3.0")
+                    Item({ Logo(48) }, "Vycode", "v2.3.1")
                     T("Tampilan", bold = true, m = Modifier.padding(16.dp))
                     Setting("Tema", if (dark) "Dark" else "Light") { dark = !dark }
                                         Setting("Ukuran Font", "${size}px") { size = if (size >= 20) 12 else size + 2 }
@@ -273,11 +273,31 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
     val files = remember(dir, version) { dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) }
     var query by remember(dir) { mutableStateOf("") }
     val ctx = LocalContext.current
-    val hp = File("/storage/emulated/0")
-    val inHp = dir.path.startsWith(hp.path)
-    val base = if (inHp) hp else root
+    val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
+    var chosen by remember { mutableStateOf(prefs.getString("hp", null)) }
+    val inHp = !dir.path.startsWith(root.path)
+    val base = if (inHp) File(chosen ?: "/storage/emulated/0") else root
+    // Pengguna memilih sendiri folder HP yang dibuka
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val id = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            val volume = id.substringBefore(':')
+            val sub = id.substringAfter(':', "")
+            val top = if (volume == "primary") File("/storage/emulated/0") else File("/storage/$volume")
+            val folder = if (sub.isEmpty()) top else File(top, sub)
+            if (uri.authority == "com.android.externalstorage.documents" && folder.isDirectory) {
+                chosen = folder.path
+                prefs.edit().putString("hp", folder.path).apply()
+                go(folder)
+                version++
+            } else Toast.makeText(ctx, "Pilih folder dari penyimpanan HP atau kartu SD", Toast.LENGTH_LONG).show()
+        }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it }) { go(hp); version++ }
+        if (result.values.all { it }) {
+            val saved = chosen?.let { File(it) }
+            if (saved?.isDirectory == true) { go(saved); version++ } else pick.launch(null)
+        }
         else Toast.makeText(ctx, "Izin penyimpanan ditolak. Aktifkan di Setelan > Aplikasi.", Toast.LENGTH_LONG).show()
     }
     BackHandler(dir != base) { go(dir.parentFile!!) }
@@ -290,8 +310,9 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, remove
                     ask.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
                 }
             }
-            if (dir == base) T(if (inHp) "Penyimpanan HP" else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
+            if (dir == base) T(if (inHp) base.name else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
+            if (inHp) T("Ganti folder", 13, Orange, m = Modifier.tap { pick.launch(null) }.padding(16.dp, 6.dp))
             if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
