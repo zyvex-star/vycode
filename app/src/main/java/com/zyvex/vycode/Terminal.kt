@@ -54,6 +54,7 @@ object Shell {
     private fun print(s: String) = emit(s.replace("\n", "\r\n").toByteArray())
     fun attach(out: (ByteArray) -> Unit) { history.forEach(out); sink = out }
     fun clear() { history.clear() }
+    fun tail() = history.joinToString("") { String(it) }.replace(Regex("\u001B\\[[0-9;?]*[A-Za-z]"), "").takeLast(2500).trim()
 
     fun resize(ctx: Context, c: Int, r: Int) {
         if (c == cols && r == rows) return
@@ -117,7 +118,7 @@ object Shell {
                 mapOf("vyd" to VYD, "cakra" to agent("cakra", "curl python3 git"), "karsa" to agent("karsa", "curl python3 git gcompat libgcc"))
                     .forEach { (name, text) -> File(fs, "usr/local/bin/$name").apply { writeText(text); setExecutable(true) } }
                 val p = proot(ctx, listOf("--kill-on-exit", "--link2symlink", "-0", "-r", fs.path, "-b", "/dev", "-b", "/proc", "-b", "/sys",
-                    "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", "/root", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8",
+                    "-b", "${projects.path}:/root/projects", "-b", "/storage/emulated/0:/root/hp", "-w", "/root/projects", "/usr/bin/env", "-i", "HOME=/root/projects", "LANG=C.UTF-8", "npm_config_cache=/root/.npm", "GIT_CONFIG_GLOBAL=/root/.gitconfig", "HISTFILE=/root/.ash_history",
                     "TERM=xterm-256color", "COLORTERM=truecolor", "PS1=vycode:\\w \\$ ",
                     PATHS, "/usr/bin/script", "-qfc", "stty cols $cols rows $rows; tty > /tmp/tty; exec /bin/sh -i", "/dev/null"))
                 proc = p
@@ -198,6 +199,7 @@ fun VyTerminal(projects: File, size: Int) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.padding(16.dp, 10.dp), Arrangement.spacedBy(20.dp)) {
             T("Terminal", 16, Color.White, true, Modifier.weight(1f))
+            T("Fix AI", color = Orange, m = Modifier.tap { fixRequest?.invoke("Output terminal:\n" + Shell.tail()) })
             T(if (Shell.busy) "Menyiapkan..." else if (Shell.running) "Stop" else "Mulai", color = Muted,
                 m = Modifier.tap { if (Shell.running) Shell.stop() else Shell.start(ctx, projects) })
         }

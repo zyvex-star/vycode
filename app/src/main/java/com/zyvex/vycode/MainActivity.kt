@@ -42,6 +42,9 @@ import kotlinx.coroutines.withContext
 
 var dark by mutableStateOf(true)
 
+// Diisi layar utama; dipakai tombol Fix AI di editor dan terminal
+var fixRequest: ((String) -> Unit)? = null
+
 class Bridge(private val n: String, private var text: String, private val d: Boolean, private val s: Int, private val l: Boolean, private val onChange: (String) -> Unit) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     @android.webkit.JavascriptInterface fun name() = n
@@ -56,6 +59,7 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun extra() = org.json.JSONObject().put("highlightActiveLine", Options.activeLine).put("showInvisibles", Options.invisibles)
         .put("displayIndentGuides", Options.guides).put("behavioursEnabled", Options.pairs).toString()
     @android.webkit.JavascriptInterface fun keys() = Options.editorKeys
+    @android.webkit.JavascriptInterface fun fix(problem: String) { main.post { fixRequest?.invoke(problem) } }
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
@@ -165,12 +169,21 @@ fun Main() {
     }
     var log by remember { mutableStateOf("") }
     val tabs = remember { mutableStateListOf<File>() }
-    val drafts = remember { mutableMapOf<String, String>() }
+    val drafts = remember { mutableStateMapOf<String, String>() }
     var server by remember { mutableStateOf(false) }
     var cwd by remember { mutableStateOf(root) }
 
     var workspace by remember { mutableStateOf<File?>(null) }
     var sidebar by remember { mutableStateOf(true) }
+    fixRequest = fix@{ problem ->
+        val f = file
+        if (f != null) { f.writeText(drafts[f.path] ?: code); drafts.remove(f.path) }
+        if (f != null && !f.path.startsWith(dir.path + "/")) dir = f.parentFile!!
+        val about = if (f != null) "di file ${f.path.removePrefix(dir.path + "/")}" else "di proyek ini"
+        val sent = fixWithAi(ctx, root, dir, "Perbaiki error berikut $about. Baca filenya dulu, lalu ubah seperlunya.\n\n$problem")
+        if (!sent) Toast.makeText(ctx, "Siapkan AI dan isi API key di Pengaturan dulu", Toast.LENGTH_LONG).show()
+        tab = if (sent) 5 else 4
+    }
     fun openFile(f: File) {
                     val text = if (f.length() > 1_000_000) null else runCatching { f.readText() }.getOrNull()
                     if (text == null || '\u0000' in text) Toast.makeText(ctx, "File terlalu besar atau bukan teks", Toast.LENGTH_SHORT).show()
@@ -213,7 +226,7 @@ fun Main() {
                             tabs.toList().forEach { x ->
                                 Row(Modifier.background(if (x == f) Bg else Panel).tap { show(x) }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     FileLogo(x, 16)
-                                    T(x.name, 12, if (x == f) Fg else Muted, m = Modifier.padding(horizontal = 8.dp))
+                                    T((if (x.path in drafts) "● " else "") + x.name, 12, if (x.path in drafts) Orange else if (x == f) Fg else Muted, m = Modifier.padding(horizontal = 8.dp))
                                     T("×", 18, Muted, m = Modifier.tap {
                                         val i = tabs.indexOf(x)
                                         tabs.remove(x)
@@ -227,7 +240,14 @@ fun Main() {
                             FileLogo(f, 22); T(f.name, 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f))
                             if (!auto) Ic(Icons.Outlined.Save, m = Modifier.padding(end = 20.dp).tap { f.writeText(code); drafts.remove(f.path); Toast.makeText(ctx, "Tersimpan", Toast.LENGTH_SHORT).show() })
                             Ic(Icons.Outlined.Language, m = Modifier.padding(end = 20.dp).tap { server = true })
-                            Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.PlayArrow, m = Modifier.tap { preview = !preview })
+                            if (runCommand(f, "") != null) Ic(Icons.Outlined.PlayArrow, Orange, m = Modifier.padding(end = 20.dp).tap {
+                                f.writeText(code); drafts.remove(f.path)
+                                val path = if (f.path.startsWith(root.path)) "/root/projects" + f.path.removePrefix(root.path) else "/root/hp" + f.path.removePrefix("/storage/emulated/0")
+                                if (Shell.running) Shell.send("cd ${quote(path.substringBeforeLast('/'))} && ${runCommand(f, path)}")
+                                else Toast.makeText(ctx, "Tunggu Terminal siap, lalu tekan Run lagi", Toast.LENGTH_LONG).show()
+                                tab = 1
+                            })
+                            Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility, m = Modifier.tap { preview = !preview })
                         }
                         if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
                             it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else if (f.extension == "svg") "image/svg+xml" else "text/plain", "UTF-8", null)
@@ -238,6 +258,8 @@ fun Main() {
                                     setBackgroundColor(if (dark) 0xFF282C34.toInt() else -1)
                                     settings.javaScriptEnabled = true
                                     settings.allowFileAccess = true
+                                    // Diperlukan agar pemeriksa error (Web Worker) berjalan dari aset
+                                    settings.allowFileAccessFromFileURLs = true
                                     addJavascriptInterface(Bridge(f.name, code, dark, size, lines) { if (file == f) code = it; if (auto) f.writeText(it) else drafts[f.path] = it }, "App")
                                     loadUrl("file:///android_asset/editor.html")
                                 }
@@ -271,7 +293,11 @@ fun Main() {
                 "AI" to Icons.Outlined.AutoAwesome, "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { pos, (name, icon) ->
                 val i = listOf(0, 1, 2, 5, 3, 4)[pos]
                 val c = if (tab == i) Orange else Muted
-                Column(Modifier.weight(1f).tap { tab = i }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
+                Column(Modifier.weight(1f).tap {
+                    // Muat ulang dari disk: file bisa diubah AI atau Terminal
+                    if (i == 2) file?.let { if (it.path !in drafts && it.isFile && it.length() < 1_000_000) code = it.readText() }
+                    tab = i
+                }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
             }
         }
     }

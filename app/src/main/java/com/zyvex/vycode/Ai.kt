@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
@@ -58,8 +59,38 @@ object Cakra {
     private val main = Handler(Looper.getMainLooper())
     private var proc: Process? = null
     private var folder: File? = null
+    private var store: File? = null
+    private var history = JSONArray()
+    private var kind = ""
 
-    private fun add(role: String, text: String) { main.post { chat.add(role to text.take(4000)) } }
+    fun load(ctx: Context) {
+        if (store != null) return
+        store = File(ctx.filesDir, "chat.json")
+        runCatching {
+            val o = JSONObject(store!!.readText())
+            history = o.getJSONArray("messages")
+            kind = o.optString("kind")
+            val saved = o.getJSONArray("chat")
+            for (i in 0 until saved.length()) saved.getJSONArray(i).let { chat.add(it.getString(0) to it.getString(1)) }
+        }
+    }
+
+    private fun persist() {
+        runCatching {
+            val saved = JSONArray()
+            chat.takeLast(200).forEach { saved.put(JSONArray().put(it.first).put(it.second)) }
+            store?.writeText(JSONObject().put("chat", saved).put("messages", history).put("kind", kind).toString())
+        }
+    }
+
+    fun clear() {
+        stop()
+        chat.clear()
+        history = JSONArray()
+        persist()
+    }
+
+    private fun add(role: String, text: String) { main.post { chat.add(role to text.take(4000)); persist() } }
 
     fun reply(ok: Boolean) { ask = null; answer.offer(ok) }
 
@@ -114,6 +145,7 @@ object Cakra {
             "stream.delta" -> add("ai", params.optString("text"))
             "error" -> add("error", params.optString("message"))
             "session.done" -> main.post { busy = false }
+            "history" -> main.post { history = params.optJSONArray("messages") ?: JSONArray(); persist() }
             "tool.call" -> {
                 val result = runCatching { tool(ctx, root, params.optString("name"), params.getJSONObject("args"), host, guest) }
                 write(p, JSONObject().put("jsonrpc", "2.0").put("id", m.get("id")).put("result",
@@ -173,6 +205,9 @@ object Cakra {
                 val (name, kind, base) = providers[provider]
                 val url = base.ifEmpty { ctx.getSharedPreferences("vycode", 0).getString("customUrl", "") ?: "" }
                 write(p, message("provider.set", JSONObject().put("id", name).put("kind", kind).put("base_url", url).put("api_key", key).put("model", model)))
+                // Format pesan tiap protokol berbeda, jadi konteks hanya dipulihkan bila sama
+                if (text != null && this.kind == kind && history.length() > 0) write(p, message("session.restore", JSONObject().put("messages", history)))
+                if (text != null) this.kind = kind
                 if (text == null) write(p, message("models.list", JSONObject()))
                 else write(p, message("session.send", JSONObject().put("text", text).put("mode", "build")))
             } catch (e: Exception) {
@@ -188,6 +223,21 @@ private fun selected(c: Context): Int {
     return providers.indexOfFirst { it.name == name }.coerceAtLeast(0)
 }
 
+fun fixWithAi(c: Context, root: File, folder: File, prompt: String): Boolean {
+    val ctx = c.applicationContext
+    val prefs = ctx.getSharedPreferences("vycode", 0)
+    val index = selected(ctx)
+    val p = providers[index]
+    val key = Secure.get(ctx, "key_${p.name}")
+    val model = prefs.getString("model_${p.name}", p.model) ?: p.model
+    val local = p.url.startsWith("http://localhost") || p.url.startsWith("http://127.")
+    if (!File(ctx.filesDir, "alpine/.siap").exists() || model.isEmpty() || (key.isEmpty() && !local) || Cakra.busy) return false
+    Cakra.load(ctx)
+    val guest = if (folder.path.startsWith(root.path)) "/root/projects" + folder.path.removePrefix(root.path) else "/root/hp" + folder.path.removePrefix("/storage/emulated/0")
+    Cakra.request(ctx, root, folder, guest, index, key, model, prompt)
+    return true
+}
+
 @Composable
 private fun Field(value: String, hint: String, secret: Boolean = false, m: Modifier = Modifier.fillMaxWidth(), change: (String) -> Unit) =
     OutlinedTextField(value, change, m, textStyle = TextStyle(color = Fg), placeholder = { T(hint, 13, Muted) }, maxLines = 4, singleLine = secret,
@@ -200,7 +250,7 @@ fun AiSettings() {
     var agent by remember { mutableIntStateOf(prefs.getInt("agent", 0)) }
     var provider by remember { mutableIntStateOf(selected(ctx)) }
     val p = providers[provider]
-    var key by remember(provider) { mutableStateOf(prefs.getString("key_${p.name}", "") ?: "") }
+    var key by remember(provider) { mutableStateOf(Secure.get(ctx, "key_${p.name}")) }
     var model by remember(provider) { mutableStateOf(prefs.getString("model_${p.name}", p.model) ?: p.model) }
     var url by remember { mutableStateOf(prefs.getString("customUrl", "") ?: "") }
     fun put(k: String, v: String) = prefs.edit().putString(k, v.trim()).apply()
@@ -213,7 +263,7 @@ fun AiSettings() {
         }
         Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(10.dp)) {
             if (p.url.isEmpty()) Field(url, "Base URL, contoh https://server/v1") { url = it; put("customUrl", it) }
-            Field(key, "API key", true) { key = it; put("key_${p.name}", it); Cakra.stop() }
+            Field(key, "API key", true) { key = it; Secure.put(ctx, "key_${p.name}", it); Cakra.stop() }
             Field(model, "Nama model") { model = it; put("model_${p.name}", it) }
             val root = File(ctx.filesDir, "projects")
             if (File(ctx.filesDir, "alpine/.siap").exists()) T("Muat daftar model", color = Orange, m = Modifier.tap {
@@ -235,10 +285,11 @@ fun AiScreen(root: File, dir: File) {
     val agent = prefs.getInt("agent", 0)
     val provider = selected(ctx)
     val p = providers[provider]
-    val key = prefs.getString("key_${p.name}", "") ?: ""
+    val key = Secure.get(ctx, "key_${p.name}")
     val model = prefs.getString("model_${p.name}", p.model) ?: p.model
     val local = p.url.startsWith("http://localhost") || p.url.startsWith("http://127.")
     var input by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { Cakra.load(ctx) }
     val guest = if (dir.path.startsWith(root.path)) "/root/projects" + dir.path.removePrefix(root.path) else "/root/hp" + dir.path.removePrefix("/storage/emulated/0")
     Column(Modifier.fillMaxSize()) {
         T(if (agent == 0) "Cakra" else "Karsa", 18, bold = true, m = Modifier.padding(16.dp, 10.dp))
@@ -251,7 +302,7 @@ fun AiScreen(root: File, dir: File) {
         } else {
             Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(20.dp)) {
                 T("${p.name} · $model\nProyek: ${dir.name}", 11, Muted, m = Modifier.weight(1f))
-                T("Chat baru", 12, Orange, m = Modifier.tap { Cakra.stop(); Cakra.chat.clear() })
+                T("Chat baru", 12, Orange, m = Modifier.tap { Cakra.clear() })
             }
             val scroll = rememberScrollState()
             LaunchedEffect(Cakra.chat.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }

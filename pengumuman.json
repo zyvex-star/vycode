@@ -1,12 +1,13 @@
 {
-  "id": "1.2.0",
-  "judul": "Vycode 1.2.0",
+  "id": "1.4.0",
+  "judul": "Vycode 1.4.0",
   "isi": "Ringkasan perubahan terbaru.",
   "tambah": [
-    "Logo untuk jauh lebih banyak jenis file",
-    "Pratinjau gambar dan SVG di daftar file",
-    "Menu Pasang Bahasa di Pengaturan"
+    "Penanda error di editor",
+    "Tombol Fix AI di editor dan Terminal"
   ],
-  "perbaiki": [],
+  "perbaiki": [
+    "Editor memuat ulang file yang diubah dari luar"
+  ],
   "link": "https://github.com/zyvex-star/vycode/releases/latest"
 }

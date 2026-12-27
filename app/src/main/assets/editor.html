@@ -1,14 +1,23 @@
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <style>*{-webkit-tap-highlight-color:transparent}body{margin:0;position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column}#e{flex:1;min-height:0}
 #k{display:flex;overflow-x:auto;background:#17171a;flex:none}#k b{padding:11px 15px;color:#fff;font:15px monospace;white-space:pre}</style></head><body>
-<div id="e"></div><div id="k"></div>
+<div id="e"></div><div id="p" style="display:none;background:#3a1d1d;color:#fff;font:12px sans-serif;padding:8px 12px;align-items:center;gap:10px"><span id="m" style="flex:1"></span><b id="x" style="color:#ff7a00;padding:6px">Fix AI</b></div><div id="k"></div>
 <script src="ace/ace.js"></script><script src="ace/ext-language_tools.js"></script><script src="ace/ext-modelist.js"></script>
 <script>
-ace.config.set('basePath','ace')
+ace.config.set('basePath','ace');ace.config.set('loadWorkerFromBlob',false)
 var ed=ace.edit('e'),name=App.name()
 ed.setTheme('ace/theme/'+(App.theme()||(App.dark()?'one_dark':'chrome')))
 ed.session.setMode(ace.require('ace/ext/modelist').getModeForPath(name).mode)
-ed.session.setUseWorker(false)
+ed.session.setUseWorker(true)
+var bad=[]
+ed.session.on('changeMode',function(){if(ed.session.$worker)ed.session.$worker.call('setOptions',[{esversion:11,esnext:true,asi:true}])})
+ed.session.on('changeAnnotation',function(){
+  bad=ed.session.getAnnotations().filter(function(a){return a.type=='error'})
+  p.style.display=bad.length?'flex':'none'
+  if(bad.length)m.textContent='⚠ '+bad.length+' error. Baris '+(bad[0].row+1)+': '+bad[0].text
+})
+m.onclick=function(){ed.gotoLine(bad[0].row+1,bad[0].column,true);ed.focus()}
+x.onclick=function(){App.fix(bad.slice(0,10).map(function(a){return 'Baris '+(a.row+1)+': '+a.text}).join('\n'))}
 ed.session.setValue(App.code())
 ed.setOptions({fontSize:App.size(),showGutter:App.lines(),enableBasicAutocompletion:true,enableLiveAutocompletion:App.complete(),tabSize:App.tabSize(),wrap:App.wrap(),enableSnippets:true,showPrintMargin:false})
 ed.setOptions(JSON.parse(App.extra()))
