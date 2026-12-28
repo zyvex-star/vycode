@@ -126,6 +126,9 @@ fun CommunityButtons() {
         news = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/announcements")).objects() }.getOrDefault(news) }
     }
     val latest = news.maxOfOrNull { it.optLong("id") } ?: 0
+    var profile by remember { mutableStateOf(false) }
+    Ic(Icons.Outlined.AccountCircle, m = Modifier.padding(end = 18.dp).tap { profile = true })
+    if (profile) Profile({ profile = false; chat = true }) { profile = false }
     Ic(Icons.Outlined.Forum, m = Modifier.padding(end = 18.dp).tap { chat = true })
     Box(Modifier.tap { bell = true; seen = latest; prefs.edit().putLong("seenNews", latest).apply() }) {
         Ic(Icons.Outlined.Notifications)
@@ -299,13 +302,121 @@ private fun Chat(close: () -> Unit) {
                         if (body.isNotEmpty()) work({ Api.call(ctx, "/chat", JSONObject().put("text", body)) }) { text = "" }
                     }.padding(14.dp))
                 }
-                Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(24.dp)) {
-                    T("Keluar", 12, Muted, m = Modifier.tap { logout() })
-                    var sure by remember { mutableStateOf(false) }
-                    T(if (sure) "Ketuk lagi untuk hapus akun" else "Hapus akun", 12, Color(0xFFFF6B6B), m = Modifier.tap {
-                        if (!sure) sure = true else work({ Api.call(ctx, "/account/delete", JSONObject()) }) { logout(); toast("Akun dihapus") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Profile(login: () -> Unit, close: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var me by remember { mutableStateOf<JSONObject?>(null) }
+    var name by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Memuat...") }
+    var admin by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    val logged = remember { Secure.get(ctx, "session").isNotEmpty() }
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+    fun work(path: String, body: JSONObject, done: (String) -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { Api.call(ctx, path, body) } }.onSuccess(done).onFailure { status = it.message ?: "Gagal"; toast(status) }
+        }
+    }
+    LaunchedEffect(Unit) { if (logged) work("/me", JSONObject()) { me = JSONObject(it); name = me!!.optString("name"); status = "" } }
+    Screen("Profil", close) {
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            val u = me
+            if (!logged) {
+                T("Kamu belum masuk. Aplikasi tetap bisa dipakai seperti biasa.", color = Muted, center = true, m = Modifier.padding(vertical = 24.dp))
+                Pill("Masuk atau daftar", Modifier.fillMaxWidth(), onClick = login)
+            } else if (u == null) T(status, color = Muted, m = Modifier.padding(24.dp))
+            else {
+                Box(Modifier.padding(top = 16.dp).size(88.dp).clip(CircleShape).background(Orange), Alignment.Center) {
+                    T(u.optString("name").take(1).uppercase(), 36, Color.White, true)
+                }
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(u.optString("name"), 22, bold = true)
+                    if (u.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
+                }
+                T(u.optString("email"), 13, Muted)
+                T("${u.optInt("messages")} pesan di Diskusi", 13, Muted)
+                Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
+                Pill("Simpan nama", Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    work("/profile", JSONObject().put("name", name)) { me = JSONObject(u.toString()).put("name", name.trim()); toast("Tersimpan") }
+                }
+                if (u.optBoolean("owner")) Pill("Admin Panel", Modifier.fillMaxWidth().padding(top = 10.dp), false) { admin = true }
+                T("Keluar", 15, Orange, m = Modifier.tap { Secure.put(ctx, "session", ""); close() }.padding(16.dp))
+                T(if (sure) "Ketuk lagi untuk hapus akun" else "Hapus akun", 13, Color(0xFFFF6B6B), m = Modifier.tap {
+                    if (!sure) sure = true else work("/account/delete", JSONObject()) { Secure.put(ctx, "session", ""); toast("Akun dihapus"); close() }
+                }.padding(8.dp))
+            }
+        }
+    }
+    if (admin) Admin { admin = false }
+}
+
+@Composable
+private fun Admin(close: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var data by remember { mutableStateOf<JSONObject?>(null) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    // path null berarti hanya memuat ulang
+    fun run(path: String?, payload: JSONObject = JSONObject(), done: () -> Unit = {}) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    if (path != null) Api.call(ctx, path, payload)
+                    JSONObject(Api.call(ctx, "/admin/data"))
+                }
+            }.onSuccess { data = it; done() }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+        }
+    }
+    LaunchedEffect(Unit) { run(null) }
+
+    @Composable
+    fun Item(heading: String, text: String, actions: List<Triple<String, String, Any>>) =
+        Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(14.dp)) {
+            T(heading, 14, bold = true)
+            T(text, 13)
+            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(22.dp)) {
+                actions.forEach { (label, path, id) ->
+                    val key = "$path$id"
+                    // Ketuk dua kali supaya tidak salah hapus
+                    T(if (confirm == key) "Yakin?" else label, 13, Orange, m = Modifier.tap {
+                        if (confirm != key) confirm = key else { confirm = ""; run(path, JSONObject().put("id", id)) }
                     })
                 }
+            }
+        }
+
+    Screen("Admin Panel", close) {
+        Row(Modifier.padding(vertical = 10.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            listOf("Pengumuman", "Pesan", "Pengguna").forEachIndexed { i, n -> Pill(n, Modifier.weight(1f), tab == i) { tab = i } }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            val d = data
+            if (d == null) T("Memuat...", color = Muted)
+            else if (tab == 0) {
+                Input(title, "Judul") { title = it.take(80) }
+                Input(body, "Isi pengumuman") { body = it.take(1000) }
+                Pill("Kirim ke semua", Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    if (title.isNotBlank() && body.isNotBlank()) run("/admin/announce", JSONObject().put("title", title).put("body", body)) { title = ""; body = "" }
+                }
+                d.getJSONArray("announcements").objects().forEach {
+                    Item(it.optString("title"), it.optString("body"), listOf(Triple("Hapus", "/admin/announce/delete", it.get("id"))))
+                }
+            } else if (tab == 1) d.getJSONArray("messages").objects().forEach {
+                val reports = it.optInt("reports")
+                Item(it.optString("name") + if (reports > 0) " · dilaporkan ${reports}x" else "", it.optString("body"),
+                    listOf(Triple("Hapus", "/admin/message/delete", it.get("id")), Triple("Ban/Unban", "/admin/ban", it.get("user_id"))))
+            } else d.getJSONArray("users").objects().forEach {
+                Item(it.optString("name") + if (it.optBoolean("verified")) " ✔" else "", if (it.optBoolean("banned")) "Diban" else "Aktif",
+                    listOf(Triple("Ban/Unban", "/admin/ban", it.get("id"))))
             }
         }
     }

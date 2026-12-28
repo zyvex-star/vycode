@@ -26,11 +26,14 @@ async function user(request, env) {
   let name = String(u.name || "Pengguna").trim().slice(0, 24) || "Pengguna";
   if (!owner && /zyvex|admin|vycode|moderator/i.test(name.normalize("NFKD"))) name = "Pengguna";
   const [p] = await sql(env, `insert into profiles (id, name, verified) values ($1, $2, $3)
-    on conflict (id) do update set name = excluded.name, verified = profiles.verified or excluded.verified returning *`, [u.id, name, owner]);
-  return p;
+    on conflict (id) do update set verified = profiles.verified or excluded.verified returning *`, [u.id, name, owner]);
+  return { ...p, owner, email: u.email };
 }
 
 async function admin(request, env, path) {
+  // Pemilik yang sudah login di aplikasi tidak perlu password
+  const me = await user(request, env);
+  if (!me?.owner) {
   const ip = request.headers.get("CF-Connecting-IP") || "?";
   const [{ n }] = await sql(env, "select count(*)::int as n from admin_fails where ip = $1 and at > now() - interval '15 minutes'", [ip]);
   if (n >= 8) return fail("Terlalu banyak percobaan, tunggu 15 menit", 429);
@@ -39,6 +42,7 @@ async function admin(request, env, path) {
   if (!env.ADMIN_PASSWORD || !given.every((b, i) => b === real[i])) {
     await sql(env, "insert into admin_fails (ip) values ($1)", [ip]);
     return fail("Password salah", 401);
+  }
   }
   if (path === "/admin/data") return json({
     users: await sql(env, "select id, name, verified, banned from profiles order by created_at desc limit 200"),
@@ -110,6 +114,17 @@ export default {
         const rows = await sql(env, `insert into messages (user_id, body) select $1, $2
           where not exists (select 1 from messages where user_id = $1 and created_at > now() - interval '5 seconds') returning id`, [me.id, body]);
         return rows.length ? json({ ok: true }) : fail("Tunggu 5 detik", 429);
+      }
+      if (path === "/me") {
+        const [{ n }] = await sql(env, "select count(*)::int as n from messages where user_id = $1", [me.id]);
+        return json({ name: me.name, email: me.email, verified: me.verified, owner: me.owner, messages: n });
+      }
+      if (path === "/profile") {
+        const name = String(d.name || "").trim().slice(0, 24);
+        if (name.length < 2) return fail("Nama minimal 2 huruf");
+        if (!me.owner && /zyvex|admin|vycode|moderator/i.test(name.normalize("NFKD"))) return fail("Nama itu tidak boleh dipakai");
+        await sql(env, "update profiles set name = $2 where id = $1", [me.id, name]);
+        return json({ ok: true });
       }
       if (path === "/chat/report") {
         await sql(env, "insert into reports (message_id, user_id) values ($1, $2) on conflict do nothing", [Number(d.id), me.id]);
