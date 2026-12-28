@@ -140,6 +140,7 @@ fun MoreSettings() {
     }
     }
     Section("Asisten AI") { AiSettings() }
+    BirthdaySettings()
     SupportSettings()
     Section("Data") {
     Setting("Hapus API Key AI", "Hapus") {

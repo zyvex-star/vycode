@@ -37,6 +37,8 @@ Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikir
 
 API key disimpan terenkripsi di HP.
 
+Jika kamu mengisi tanggal dan bulan ulang tahun, data itu hanya disimpan di HP untuk menampilkan ucapan, dan bisa dihapus di Pengaturan.
+
 Laporan masalah berisi teks yang kamu tulis, versi aplikasi, versi Android, dan tipe HP. Laporan tampil PUBLIK di GitHub, jadi jangan tulis data pribadi.
 
 Izin penyimpanan dipakai hanya untuk membuka dan menyimpan file yang kamu pilih atau kelola.""",
