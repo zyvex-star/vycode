@@ -9,5 +9,6 @@
   ],
   "perbaiki": [],
   "link": "https://github.com/zyvex-star/vycode/releases/latest",
+  "api": "https://vycode-api.novatalkotpcode.workers.dev",
   "lapor": "https://vycode-lapor.novatalkotpcode.workers.dev/"
 }

@@ -29,13 +29,15 @@ fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 private val documents = listOf(
-    "Kebijakan Privasi" to """File proyek, pengaturan, dan riwayat chat disimpan di HP kamu. Zyvex Dev tidak menjalankan server yang mengumpulkan data itu.
+    "Kebijakan Privasi" to """File proyek, pengaturan, dan riwayat chat disimpan di HP kamu. Data itu tidak dikirim ke server Zyvex Dev.
 
 Aplikasi memakai internet untuk: mengambil pengumuman dari GitHub, mengunduh sistem terminal dan paket, serta memakai AI.
 
 Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikirim ke provider yang kamu pilih, sesuai kebijakan provider tersebut.
 
 API key disimpan terenkripsi di HP.
+
+Jika kamu membuat akun untuk Diskusi, email dan password dikelola Neon Auth, sedangkan nama tampilan dan pesan disimpan di database Neon lewat server Cloudflare. Pesan tampil publik. Akun dan pesan bisa dihapus lewat tombol Hapus akun.
 
 Jika kamu mengisi tanggal dan bulan ulang tahun, data itu hanya disimpan di HP untuk menampilkan ucapan, dan bisa dihapus di Pengaturan.
 

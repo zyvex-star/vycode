@@ -391,7 +391,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
     BackHandler(dir != base) { go(dir.parentFile!!) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp)) }
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f)); CommunityButtons() }
             Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
                 Pill("Proyek Saya", Modifier.weight(1f), !inHp) { go(root) }
                 Pill("Folder HP", Modifier.weight(1f), inHp) {

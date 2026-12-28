@@ -1,11 +1,9 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Ucapan ulang tahun, jamnya bisa dipilih",
-    "Warna aksen: 10 pilihan dan warna sendiri"
+    "Lonceng notifikasi",
+    "Ruang diskusi dengan login email (opsional)",
+    "Lencana verified untuk pengembang"
   ],
-  "perbaiki": [
-    "Kartu ini sekarang muncul setiap ganti versi",
-    "Navbar tidak lagi sesak"
-  ]
+  "perbaiki": []
 }
