@@ -39,7 +39,7 @@ footer{padding:36px 22px;text-align:center;color:var(--mut);font-size:14px}
 <section id="syarat"><h2>Yang perlu disiapkan</h2><dl>
 <dt>Android</dt><dd>Versi 7.0 ke atas.</dd><dt>Prosesor</dt><dd>Terminal dan AI membutuhkan HP arm64.</dd>
 <dt>Internet</dt><dd>Diperlukan saat pertama kali menyiapkan terminal, memasang paket, dan memakai AI.</dd></dl></section>
-</main><footer>Vycode oleh Zyvex Dev</footer><script>
+</main><footer>Vycode oleh Zyvex Dev · <a href="legal.html">Privasi, Ketentuan, dan Lisensi</a></footer><script>
 fetch("https://api.github.com/repos/zyvex-star/vycode/releases/latest").then(function(r){return r.ok?r.json():null}).then(function(d){
   var m=d&&/^v(\d+\.\d+\.\d+)/.exec(d.tag_name);if(m)document.getElementById("ver").textContent="v"+m[1]
 }).catch(function(){})

@@ -254,14 +254,13 @@ fun AiSettings() {
     var model by remember(provider) { mutableStateOf(prefs.getString("model_${p.name}", p.model) ?: p.model) }
     var url by remember { mutableStateOf(prefs.getString("customUrl", "") ?: "") }
     fun put(k: String, v: String) = prefs.edit().putString(k, v.trim()).apply()
-    T("Asisten AI", bold = true, m = Modifier.padding(16.dp))
     Dropdown("Asisten", listOf("Cakra", "Karsa ⚠️"), agent) { agent = it; prefs.edit().putInt("agent", it).apply() }
-    if (agent == 1) T("⚠️ Masih dalam perbaikan", 13, Orange, m = Modifier.padding(16.dp, 8.dp))
+    if (agent == 1) T("⚠️ Masih dalam perbaikan", 13, Orange, m = Modifier.fillMaxWidth().background(Panel).padding(16.dp, 12.dp))
     else {
         Dropdown("Provider", providers.map { it.name }, provider) { i ->
             provider = i; put("providerName", providers[i].name); Cakra.models = emptyList(); Cakra.stop()
         }
-        Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().background(Panel).padding(16.dp, 10.dp), Arrangement.spacedBy(10.dp)) {
             if (p.url.isEmpty()) Field(url, "Base URL, contoh https://server/v1") { url = it; put("customUrl", it) }
             Field(key, "API key", true) { key = it; Secure.put(ctx, "key_${p.name}", it); Cakra.stop() }
             Field(model, "Nama model") { model = it; put("model_${p.name}", it) }

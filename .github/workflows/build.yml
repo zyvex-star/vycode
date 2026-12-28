@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: [pengumuman.json, 'docs/**', README.md]
+    paths-ignore: [pengumuman.json, 'docs/**', README.md, 'server/**']
   workflow_dispatch:
 permissions:
   contents: write

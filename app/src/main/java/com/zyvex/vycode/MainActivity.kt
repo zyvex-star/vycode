@@ -64,10 +64,10 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
 val Orange get() = Color(accents[Options.accent].second)
-val Bg get() = if (dark) Color(0xFF0B0B0D) else Color(0xFFF6F6F7)
-val Panel get() = if (dark) Color(0xFF17171A) else Color.White
+val Bg get() = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+val Panel get() = if (dark) Color(0xFF1C1C1E) else Color.White
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
-val Muted = Color(0xFF8E8E96)
+val Muted = Color(0xFF8E8E93)
 
 // Sentuhan tanpa ripple / highlight
 @Composable
@@ -85,7 +85,7 @@ fun Ic(i: ImageVector, tint: Color = Fg, size: Int = 22, m: Modifier = Modifier)
 
 @Composable
 fun Pill(label: String, m: Modifier, filled: Boolean = true, onClick: () -> Unit) =
-    Box(m.height(48.dp).clip(CircleShape).background(if (filled) Orange else Panel).tap(onClick), Alignment.Center) {
+    Box(m.height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (filled) Orange else Panel).tap(onClick), Alignment.Center) {
         T(label, 15, if (filled) Color.Black else Fg, true)
     }
 
@@ -274,21 +274,24 @@ fun Main() {
                 else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     Header("Pengaturan")
                     Item({ Logo(48) }, "Vycode", "v" + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName)
-                    T("Tampilan", bold = true, m = Modifier.padding(16.dp))
+                    Section("Tampilan") {
                     Dropdown("Tema", listOf("Gelap", "Terang"), if (dark) 0 else 1) { dark = it == 0 }
                                         Dropdown("Ukuran Font", listOf(12, 14, 16, 18, 20).map { "${it}px" }, (size - 12) / 2) { size = 12 + it * 2 }
-                    T("Editor", bold = true, m = Modifier.padding(16.dp))
+                    }
+                    Section("Editor") {
                     Toggle("Line Numbers", lines) { lines = !lines }
                                         Toggle("Auto Save", auto) { auto = !auto }
-                    T("Terminal", bold = true, m = Modifier.padding(16.dp))
+                    }
+                    Section("Terminal") {
                     Dropdown("Ukuran Font Terminal", listOf(10, 12, 14, 16, 18).map { "${it}px" }, (term - 10) / 2) { term = 10 + it * 2 }
                     Setting("Bersihkan Riwayat", "Hapus") { Shell.clear() }
+                    }
                     MoreSettings()
                     T("Powered by Zyvex Dev", 12, Muted, m = Modifier.fillMaxWidth().padding(24.dp), center = true)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Panel).padding(vertical = 8.dp)) {
+        Row(Modifier.padding(12.dp, 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Panel).padding(vertical = 10.dp)) {
             listOf("Beranda" to Icons.Outlined.Home, "Terminal" to Icons.Outlined.Terminal, "Preview" to Icons.Outlined.Visibility,
                 "AI" to Icons.Outlined.AutoAwesome, "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { pos, (name, icon) ->
                 val i = listOf(0, 1, 2, 5, 3, 4)[pos]
@@ -307,7 +310,7 @@ fun Main() {
 fun Empty(text: String) = Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { T(text, color = Muted, center = true) }
 
 @Composable
-fun Header(title: String) = T(title, 18, bold = true, m = Modifier.padding(16.dp))
+fun Header(title: String) = T(title, 32, bold = true, m = Modifier.padding(20.dp, 14.dp))
 
 @Composable
 fun Item(lead: @Composable () -> Unit, title: String, sub: String, onClick: () -> Unit = {}, onDelete: (() -> Unit)? = null) =
@@ -327,8 +330,9 @@ fun Setting(name: String, value: String, onClick: () -> Unit) =
 fun Toggle(name: String, on: Boolean, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().background(Panel).tap(onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         T(name, m = Modifier.weight(1f))
-        Box(Modifier.size(40.dp, 22.dp).clip(CircleShape).background(if (on) Orange else Muted).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
+        val x by androidx.compose.animation.core.animateDpAsState(if (on) 20.dp else 0.dp, label = "switch")
+        Box(Modifier.size(51.dp, 31.dp).clip(CircleShape).background(if (on) Orange else Muted.copy(alpha = .4f)).padding(2.dp)) {
+            Box(Modifier.offset(x = x).size(27.dp).clip(CircleShape).background(Color.White))
         }
     }
 

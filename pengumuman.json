@@ -1,13 +1,13 @@
 {
-  "id": "1.4.0",
-  "judul": "Vycode 1.4.0",
+  "id": "1.5.0",
+  "judul": "Vycode 1.5.0",
   "isi": "Ringkasan perubahan terbaru.",
   "tambah": [
-    "Penanda error di editor",
-    "Tombol Fix AI di editor dan Terminal"
+    "Laporkan Masalah di Pengaturan",
+    "Halaman Legal",
+    "Tampilan bergaya iOS"
   ],
-  "perbaiki": [
-    "Editor memuat ulang file yang diubah dari luar"
-  ],
-  "link": "https://github.com/zyvex-star/vycode/releases/latest"
+  "perbaiki": [],
+  "link": "https://github.com/zyvex-star/vycode/releases/latest",
+  "lapor": ""
 }

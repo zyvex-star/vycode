@@ -75,42 +75,49 @@ val languages = listOf(
 fun MoreSettings() {
     val ctx = LocalContext.current
     fun save() = Options.save(ctx)
-    T("Kustomisasi", bold = true, m = Modifier.padding(16.dp))
+    Section("Kustomisasi") {
     Dropdown("Warna Aksen", accents.map { it.first }, Options.accent) { Options.accent = it; save() }
     Dropdown("Tema Editor", themes.map { it.first }, Options.theme) { Options.theme = it; save() }
     Dropdown("Lebar Tab", listOf("2 spasi", "4 spasi"), if (Options.tab == 2) 0 else 1) { Options.tab = if (it == 0) 2 else 4; save() }
     Toggle("Bungkus Baris Panjang", Options.wrap) { Options.wrap = !Options.wrap; save() }
     Toggle("Saran Kode Otomatis", Options.complete) { Options.complete = !Options.complete; save() }
-    T("Tampilan Editor", bold = true, m = Modifier.padding(16.dp))
+    }
+    Section("Tampilan Editor") {
     Toggle("Sorot Baris Aktif", Options.activeLine) { Options.activeLine = !Options.activeLine; save() }
     Toggle("Garis Panduan Indentasi", Options.guides) { Options.guides = !Options.guides; save() }
     Toggle("Tampilkan Spasi & Tab", Options.invisibles) { Options.invisibles = !Options.invisibles; save() }
     Toggle("Kurung & Tag Otomatis", Options.pairs) { Options.pairs = !Options.pairs; save() }
     Toggle("Tombol Simbol Editor", Options.editorKeys) { Options.editorKeys = !Options.editorKeys; save() }
-    T("Opsi Terminal", bold = true, m = Modifier.padding(16.dp))
+    }
+    Section("Opsi Terminal") {
     Toggle("Tombol Bantu Terminal", Options.termKeys) { Options.termKeys = !Options.termKeys; save() }
     Toggle("Kursor Berkedip", Options.blink) { Options.blink = !Options.blink; save() }
     val lines = listOf(1000, 3000, 10000)
     Dropdown("Riwayat Gulir", lines.map { "$it baris" }, lines.indexOf(Options.scrollback)) { Options.scrollback = lines[it]; save() }
-    T("Umum", bold = true, m = Modifier.padding(16.dp))
+    }
+    Section("Umum") {
     Toggle("Layar Tetap Menyala", Options.awake) { Options.awake = !Options.awake; save() }
     Toggle("Tampilkan File Tersembunyi", Options.hidden) { Options.hidden = !Options.hidden; save() }
     Setting("Cek Pembaruan", "Buka") {
         runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/zyvex-star/vycode/releases/latest"))) }
     }
-    T("Bahasa Pemrograman", bold = true, m = Modifier.padding(16.dp))
+    }
+    Section("Bahasa Pemrograman") {
     Dropdown("Pasang Bahasa", languages.map { it.first }, -1) { i ->
         val ready = Shell.running
         if (ready) Shell.send("vyd i ${languages[i].second}")
         android.widget.Toast.makeText(ctx, if (ready) "Dipasang di Terminal" else "Buka tab Terminal sampai siap, lalu pilih lagi", android.widget.Toast.LENGTH_LONG).show()
     }
-    AiSettings()
-    T("Data", bold = true, m = Modifier.padding(16.dp))
+    }
+    Section("Asisten AI") { AiSettings() }
+    SupportSettings()
+    Section("Data") {
     Setting("Hapus API Key AI", "Hapus") {
         val e = ctx.getSharedPreferences("vycode", 0).edit()
         providers.forEach { e.remove("key_${it.name}") }
         e.apply()
         Cakra.stop()
         android.widget.Toast.makeText(ctx, "API key dihapus", android.widget.Toast.LENGTH_SHORT).show()
+    }
     }
 }
