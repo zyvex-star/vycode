@@ -84,7 +84,16 @@ fun Notice() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
     var notice by remember { mutableStateOf<JSONObject?>(null) }
+    val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
     LaunchedEffect(Unit) {
+        // Setelah ganti versi, tampilkan catatan yang ikut di dalam APK
+        if (prefs.getString("seenVersion", "") != version) {
+            notice = runCatching {
+                JSONObject(ctx.assets.open("whatsnew.json").bufferedReader().use { it.readText() })
+                    .put("id", version).put("judul", "Vycode $version").put("bawaan", true)
+            }.getOrNull()
+            if (notice != null) return@LaunchedEffect
+        }
         val json = withContext(Dispatchers.IO) {
             runCatching {
                 val c = URL("https://raw.githubusercontent.com/zyvex-star/vycode/main/pengumuman.json").openConnection()
@@ -93,10 +102,13 @@ fun Notice() {
                 JSONObject(c.getInputStream().bufferedReader().use { it.readText() })
             }.getOrNull()
         }
-        if (json != null && json.optString("id") != prefs.getString("notice", "")) notice = json
+        if (json != null && json.optString("id") != prefs.getString("notice", "") && json.optString("id") != version) notice = json
     }
     val n = notice ?: return
-    fun close() { prefs.edit().putString("notice", n.optString("id")).apply(); notice = null }
+    fun close() {
+        prefs.edit().putString(if (n.optBoolean("bawaan")) "seenVersion" else "notice", n.optString("id")).apply()
+        notice = null
+    }
     AlertDialog(onDismissRequest = { close() }, containerColor = Panel, confirmButton = {},
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
