@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +33,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private object Api {
+internal object Api {
     private var base = ""
 
     private fun open(url: String, body: JSONObject?, headers: Map<String, String>): Pair<String, List<String>> {
@@ -184,6 +185,16 @@ private fun Chat(close: () -> Unit) {
             delay(5000)
         }
     }
+    var warning by remember { mutableStateOf("") }
+    var viewing by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(logged) {
+        if (logged) withContext(Dispatchers.IO) { runCatching { JSONObject(Api.call(ctx, "/me", JSONObject())).getJSONArray("notices") }.getOrNull() }
+            ?.let { list -> if (list.length() > 0) warning = (0 until list.length()).joinToString("\n\n") { list.getString(it) } }
+    }
+    if (warning.isNotEmpty()) AlertDialog(onDismissRequest = { warning = "" }, containerColor = Panel,
+        title = { T("⚠️ Peringatan", 17, bold = true) }, text = { T(warning) },
+        confirmButton = { T("Saya mengerti", color = Orange, bold = true, m = Modifier.tap { warning = "" }.padding(12.dp)) })
+    viewing?.let { UserProfile(it) { viewing = null } }
     Screen("Diskusi", close) {
         if (status.isNotEmpty()) T(status, 12, Color(0xFFFF6B6B))
         if (login && !logged && verifying) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -274,7 +285,7 @@ private fun Chat(close: () -> Unit) {
                 messages.asReversed().filter { it.optString("user_id") !in blocked }.forEach { m ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).tap { picked = m }.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            T(m.optString("name"), 13, Orange, true)
+                            T(m.optString("name"), 13, Orange, true, Modifier.tap { viewing = m.optString("user_id") })
                             if (m.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 16, Modifier.padding(start = 4.dp))
                         }
                         T(m.optString("body"))
@@ -299,7 +310,10 @@ private fun Chat(close: () -> Unit) {
                     Input(text, "Tulis pesan", Modifier.weight(1f)) { text = it.take(500) }
                     T("➤", 24, Orange, m = Modifier.tap {
                         val body = text.trim()
-                        if (body.isNotEmpty()) work({ Api.call(ctx, "/chat", JSONObject().put("text", body)) }) { text = "" }
+                        if (body.isNotEmpty()) scope.launch {
+                            val e = withContext(Dispatchers.IO) { runCatching { Api.call(ctx, "/chat", JSONObject().put("text", body)) }.exceptionOrNull() }
+                            if (e == null) text = "" else if (e.message?.contains("kasar", true) == true || e.message?.contains("bisu", true) == true) warning = e.message!! else toast(e.message ?: "Gagal")
+                        }
                     }.padding(14.dp))
                 }
             }
@@ -313,6 +327,7 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<JSONObject?>(null) }
     var name by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Memuat...") }
     var admin by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
@@ -323,7 +338,7 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
             withContext(Dispatchers.IO) { runCatching { Api.call(ctx, path, body) } }.onSuccess(done).onFailure { status = it.message ?: "Gagal"; toast(status) }
         }
     }
-    LaunchedEffect(Unit) { if (logged) work("/me", JSONObject()) { me = JSONObject(it); name = me!!.optString("name"); status = "" } }
+    LaunchedEffect(Unit) { if (logged) work("/me", JSONObject()) { me = JSONObject(it); name = me!!.optString("name"); bio = me!!.optString("bio"); status = "" } }
     Screen("Profil", close) {
         Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             val u = me
@@ -340,10 +355,12 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                     if (u.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
                 }
                 T(u.optString("email"), 13, Muted)
-                T("${u.optInt("messages")} pesan di Diskusi", 13, Muted)
+                Stats(u)
+                Badges(u)
                 Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
-                Pill("Simpan nama", Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    work("/profile", JSONObject().put("name", name)) { me = JSONObject(u.toString()).put("name", name.trim()); toast("Tersimpan") }
+                Input(bio, "Bio", Modifier.fillMaxWidth().padding(top = 8.dp)) { bio = it.take(150) }
+                Pill("Simpan profil", Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    work("/profile", JSONObject().put("name", name).put("bio", bio)) { me = JSONObject(u.toString()).put("name", name.trim()); toast("Tersimpan") }
                 }
                 if (u.optBoolean("owner")) Pill("Admin Panel", Modifier.fillMaxWidth().padding(top = 10.dp), false) { admin = true }
                 T("Keluar", 15, Orange, m = Modifier.tap { Secure.put(ctx, "session", ""); close() }.padding(16.dp))
@@ -396,7 +413,7 @@ private fun Admin(close: () -> Unit) {
 
     Screen("Admin Panel", close) {
         Row(Modifier.padding(vertical = 10.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            listOf("Pengumuman", "Pesan", "Pengguna").forEachIndexed { i, n -> Pill(n, Modifier.weight(1f), tab == i) { tab = i } }
+            listOf("Info", "Pesan", "User", "Lapor").forEachIndexed { i, n -> Pill(n, Modifier.weight(1f), tab == i) { tab = i } }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             val d = data
@@ -414,9 +431,86 @@ private fun Admin(close: () -> Unit) {
                 val reports = it.optInt("reports")
                 Item(it.optString("name") + if (reports > 0) " · dilaporkan ${reports}x" else "", it.optString("body"),
                     listOf(Triple("Hapus", "/admin/message/delete", it.get("id")), Triple("Ban/Unban", "/admin/ban", it.get("user_id"))))
+            } else if (tab == 3) d.getJSONArray("tickets").objects().forEach {
+                val target = it.optString("target_id")
+                Item("Dari ${it.optString("name")}" + if (it.isNull("target")) "" else " · tentang ${it.optString("target")}", it.optString("body"),
+                    listOf(Triple("Selesai", "/admin/ticket/done", it.get("id"))) + if (it.isNull("target_id")) emptyList() else
+                        listOf(Triple("Peringatkan", "/admin/warn", target), Triple("Ban/Unban", "/admin/ban", target)))
             } else d.getJSONArray("users").objects().forEach {
-                Item(it.optString("name") + if (it.optBoolean("verified")) " ✔" else "", if (it.optBoolean("banned")) "Diban" else "Aktif",
-                    listOf(Triple("Ban/Unban", "/admin/ban", it.get("id"))))
+                Item(it.optString("name") + if (it.optBoolean("verified")) " ✔" else "", (if (it.optBoolean("banned")) "Diban" else "Aktif") + " · ${it.optInt("warnings")} peringatan · " + (it.optJSONArray("badges")?.let { a -> (0 until a.length()).joinToString(", ") { i -> a.getString(i) } } ?: ""),
+                    listOf(Triple("Ban/Unban", "/admin/ban", it.get("id")), Triple("Peringatkan", "/admin/warn", it.get("id"))))
+                val id = it.getString("id")
+                Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(14.dp)) {
+                    listOf("Moderator", "Kontributor", "Penguji", "Donatur").forEach { badge ->
+                        T("± $badge", 12, Muted, m = Modifier.tap { run("/admin/badge", JSONObject().put("id", id).put("badge", badge)) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stats(u: JSONObject) = Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.SpaceEvenly) {
+    listOf("messages" to "Pesan", "followers" to "Pengikut", "following" to "Mengikuti").forEach { (field, label) ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { T("${u.optInt(field)}", 18, bold = true); T(label, 12, Muted) }
+    }
+}
+
+@Composable
+private fun Badges(u: JSONObject) {
+    val list = u.optJSONArray("badges") ?: return
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (0 until list.length()).map { list.getString(it) }.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { T(it, 12, Orange, true, Modifier.clip(CircleShape).background(Orange.copy(alpha = .15f)).padding(10.dp, 4.dp)) }
+            }
+        }
+    }
+}
+
+// Profil pengguna lain
+@Composable
+private fun UserProfile(id: String, close: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var u by remember { mutableStateOf<JSONObject?>(null) }
+    var version by remember { mutableIntStateOf(0) }
+    var reporting by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf("") }
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+    fun send(path: String, body: JSONObject, done: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { Api.call(ctx, path, body) } }.onSuccess { done() }.onFailure { toast(it.message ?: "Gagal") }
+        }
+    }
+    LaunchedEffect(version) {
+        withContext(Dispatchers.IO) { runCatching { JSONObject(Api.call(ctx, "/user?id=" + android.net.Uri.encode(id))) } }
+            .onSuccess { u = it }.onFailure { toast(it.message ?: "Gagal") }
+    }
+    Screen("Profil", close) {
+        val p = u
+        if (p == null) T("Memuat...", color = Muted)
+        else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(top = 16.dp).size(88.dp).clip(CircleShape).background(Orange), Alignment.Center) { T(p.optString("name").take(1).uppercase(), 36, Color.White, true) }
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(p.optString("name"), 22, bold = true)
+                if (p.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
+            }
+            if (p.optString("bio").isNotEmpty()) T(p.optString("bio"), 14, center = true)
+            Stats(p)
+            Badges(p)
+            if (!p.optBoolean("self")) {
+                Pill(if (p.optBoolean("followed")) "Berhenti mengikuti" else "Ikuti", Modifier.fillMaxWidth().padding(top = 18.dp), !p.optBoolean("followed")) {
+                    send("/follow", JSONObject().put("id", id)) { version++ }
+                }
+                T("Laporkan ke admin", 14, Color(0xFFFF6B6B), m = Modifier.tap { reporting = !reporting }.padding(16.dp))
+                if (reporting) {
+                    Input(reason, "Alasan laporan") { reason = it.take(500) }
+                    Pill("Kirim laporan", Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (reason.isNotBlank()) send("/ticket", JSONObject().put("text", reason).put("target", id)) { toast("Terkirim ke admin"); reporting = false; reason = "" }
+                    }
+                }
             }
         }
     }

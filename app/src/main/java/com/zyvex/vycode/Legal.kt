@@ -37,6 +37,8 @@ Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikir
 
 API key disimpan terenkripsi di HP.
 
+Nama, bio, badge, dan jumlah pengikut tampil di profil publik. Pesan diperiksa otomatis terhadap kata kasar. Laporan ke admin hanya dibaca admin.
+
 Jika kamu membuat akun untuk Diskusi, email dan password dikelola Neon Auth, sedangkan nama tampilan dan pesan disimpan di database Neon lewat server Cloudflare. Pesan tampil publik. Akun dan pesan bisa dihapus lewat tombol Hapus akun.
 
 Jika kamu mengisi tanggal dan bulan ulang tahun, data itu hanya disimpan di HP untuk menampilkan ucapan, dan bisa dihapus di Pengaturan.
@@ -89,7 +91,15 @@ fun SupportSettings() {
             }
         },
         confirmButton = {
-            T(if (sending) "Mengirim..." else "Kirim", color = Orange, bold = true, m = Modifier.tap {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            T("Ke Admin", color = Orange, bold = true, m = Modifier.tap {
+                if (title.isBlank() || body.isBlank()) { toast("Isi judul dan penjelasan"); return@tap }
+                scope.launch {
+                    val e = withContext(Dispatchers.IO) { runCatching { Api.call(ctx, "/ticket", JSONObject().put("text", "$title\n$body")) }.exceptionOrNull() }
+                    if (e == null) { toast("Terkirim ke admin"); title = ""; body = ""; report = false } else toast(e.message ?: "Gagal")
+                }
+            }.padding(12.dp))
+            T(if (sending) "Mengirim..." else "Ke GitHub", color = Orange, bold = true, m = Modifier.tap {
                 if (sending) return@tap
                 if (title.isBlank() || body.isBlank()) { toast("Isi judul dan penjelasan"); return@tap }
                 sending = true
@@ -107,6 +117,7 @@ fun SupportSettings() {
                     }
                 }
             }.padding(12.dp))
+            }
         },
         dismissButton = { T("Batal", color = Muted, m = Modifier.tap { report = false }.padding(12.dp)) })
 }

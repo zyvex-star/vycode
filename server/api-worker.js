@@ -13,6 +13,28 @@ async function sql(env, query, params = []) {
   return (await res.json()).rows;
 }
 
+// Saringan kata kasar
+const rude = /\b(anjing|anjg|bangsat|bajingan|kontol|memek|ngentot|goblok|tolol|jancok|asu|fuck|bitch|idiot)\b/;
+const toxic = (t) => rude.test(t.toLowerCase().replace(/[013457]/g, (c) => ({ 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t" })[c]).replace(/(.)\1+/g, "$1"));
+const MANUAL = ["Moderator", "Kontributor", "Penguji", "Donatur"];
+
+async function profile(env, id) {
+  const [p] = await sql(env, `select id, name, bio, verified, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
+    (select count(*)::int from messages where user_id = $1) as messages,
+    (select count(*)::int from follows where target = $1) as followers,
+    (select count(*)::int from follows where follower = $1) as following from profiles where id = $1 and not banned`, [id]);
+  if (!p) return null;
+  const badges = [...(p.verified ? ["Terverifikasi"] : []), ...(p.badges || []), p.old ? "Anggota Lama" : "Pendatang Baru"];
+  if (p.messages >= 50) badges.push("Aktif Ngobrol");
+  if (p.messages >= 500) badges.push("Legenda");
+  if (p.followers >= 10) badges.push("Populer");
+  return { ...p, badges };
+}
+
+async function warn(env, id, text) {
+  await sql(env, "insert into notices (user_id, body) values ($1, $2)", [id, text]);
+}
+
 const hash = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 
 // Sesi diperiksa ke Neon Auth, bukan dipercaya dari aplikasi
@@ -45,17 +67,25 @@ async function admin(request, env, path) {
   }
   }
   if (path === "/admin/data") return json({
-    users: await sql(env, "select id, name, verified, banned from profiles order by created_at desc limit 200"),
+    users: await sql(env, "select id, name, verified, banned, array_to_json(badges) as badges, warnings from profiles order by created_at desc limit 200"),
     messages: await sql(env, `select m.id, m.body, p.name, p.id as user_id, (select count(*)::int from reports r where r.message_id = m.id) as reports
       from messages m join profiles p on p.id = m.user_id order by reports desc, m.id desc limit 100`),
     announcements: await sql(env, "select id, title, body from announcements order by id desc limit 50"),
+    tickets: await sql(env, `select t.id, t.body, p.name, t.target_id, q.name as target from tickets t join profiles p on p.id = t.user_id
+      left join profiles q on q.id = t.target_id where not t.done order by t.id desc limit 100`),
   });
   const d = await request.json().catch(() => ({}));
   if (path === "/admin/announce") await sql(env, "insert into announcements (title, body) values ($1, $2)", [String(d.title).slice(0, 80), String(d.body).slice(0, 1000)]);
   else if (path === "/admin/announce/delete") await sql(env, "delete from announcements where id = $1", [d.id]);
   else if (path === "/admin/message/delete") await sql(env, "delete from messages where id = $1", [d.id]);
   else if (path === "/admin/ban") await sql(env, "update profiles set banned = not banned where id = $1", [d.id]);
-  else return fail("Tidak ada", 404);
+  else if (path === "/admin/ticket/done") await sql(env, "update tickets set done = true where id = $1", [d.id]);
+  else if (path === "/admin/warn") {
+    await sql(env, "update profiles set warnings = warnings + 1 where id = $1", [d.id]);
+    await warn(env, d.id, "Peringatan dari admin: jaga kesopanan di Diskusi. Pelanggaran berulang bisa berujung blokir.");
+  } else if (path === "/admin/badge" && MANUAL.includes(d.badge)) {
+    await sql(env, "update profiles set badges = case when $2 = any(badges) then array_remove(badges, $2) else array_append(badges, $2) end where id = $1", [d.id, d.badge]);
+  } else return fail("Tidak ada", 404);
   return json({ ok: true });
 }
 
@@ -102,6 +132,13 @@ export default {
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
       if (path === "/chat" && !post) return json(await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified from messages m
         join profiles p on p.id = m.user_id where not p.banned and m.id > $1 order by m.id desc limit 100`, [Number(searchParams.get("after")) || 0]));
+      if (path === "/user" && !post) {
+        const p = await profile(env, searchParams.get("id"));
+        if (!p) return fail("Pengguna tidak ditemukan", 404);
+        const viewer = await user(request, env);
+        const f = viewer ? await sql(env, "select 1 from follows where follower = $1 and target = $2", [viewer.id, p.id]) : [];
+        return json({ ...p, followed: f.length > 0, self: viewer?.id === p.id });
+      }
       if (!post) return fail("Tidak ada", 404);
       const me = await user(request, env);
       if (!me) return fail("Masuk dulu dan verifikasi email", 401);
@@ -111,20 +148,45 @@ export default {
       if (path === "/chat") {
         const body = String(d.text || "").trim().slice(0, 500);
         if (!body) return fail("Pesan kosong");
+        const [mute] = await sql(env, "select 1 from profiles where id = $1 and muted_until > now()", [me.id]);
+        if (mute) return fail("Kamu sedang dibisukan 24 jam karena pelanggaran", 403);
+        if (!me.owner && toxic(body)) {
+          const [r] = await sql(env, `update profiles set warnings = warnings + 1,
+            muted_until = case when (warnings + 1) % 3 = 0 then now() + interval '24 hours' else muted_until end
+            where id = $1 returning warnings`, [me.id]);
+          const text = r.warnings % 3 === 0 ? "Pesanmu kasar. Kamu dibisukan selama 24 jam." : `Peringatan ${r.warnings % 3}/3: pesanmu mengandung kata kasar dan tidak dikirim.`;
+          await warn(env, me.id, text);
+          return fail(text, 422);
+        }
         const rows = await sql(env, `insert into messages (user_id, body) select $1, $2
           where not exists (select 1 from messages where user_id = $1 and created_at > now() - interval '5 seconds') returning id`, [me.id, body]);
         return rows.length ? json({ ok: true }) : fail("Tunggu 5 detik", 429);
       }
       if (path === "/me") {
-        const [{ n }] = await sql(env, "select count(*)::int as n from messages where user_id = $1", [me.id]);
-        return json({ name: me.name, email: me.email, verified: me.verified, owner: me.owner, messages: n });
+        const notices = await sql(env, "update notices set seen = true where user_id = $1 and not seen returning body", [me.id]);
+        return json({ ...(await profile(env, me.id)), email: me.email, owner: me.owner, notices: notices.map((x) => x.body) });
       }
       if (path === "/profile") {
         const name = String(d.name || "").trim().slice(0, 24);
         if (name.length < 2) return fail("Nama minimal 2 huruf");
         if (!me.owner && /zyvex|admin|vycode|moderator/i.test(name.normalize("NFKD"))) return fail("Nama itu tidak boleh dipakai");
-        await sql(env, "update profiles set name = $2 where id = $1", [me.id, name]);
+        const bio = String(d.bio || "").trim().slice(0, 150);
+        if (!me.owner && toxic(name + " " + bio)) return fail("Jangan pakai kata kasar");
+        await sql(env, "update profiles set name = $2, bio = $3 where id = $1", [me.id, name, bio]);
         return json({ ok: true });
+      }
+      if (path === "/follow") {
+        if (d.id === me.id) return fail("Itu akunmu sendiri");
+        const gone = await sql(env, "delete from follows where follower = $1 and target = $2 returning 1", [me.id, d.id]);
+        if (!gone.length) await sql(env, "insert into follows (follower, target) values ($1, $2)", [me.id, d.id]);
+        return json({ ok: true });
+      }
+      if (path === "/ticket") {
+        const body = String(d.text || "").trim().slice(0, 1000);
+        if (!body) return fail("Laporan kosong");
+        const rows = await sql(env, `insert into tickets (user_id, target_id, body) select $1, $2, $3
+          where not exists (select 1 from tickets where user_id = $1 and created_at > now() - interval '1 minute') returning id`, [me.id, d.target || null, body]);
+        return rows.length ? json({ ok: true }) : fail("Tunggu 1 menit sebelum melapor lagi", 429);
       }
       if (path === "/chat/report") {
         await sql(env, "insert into reports (message_id, user_id) values ($1, $2) on conflict do nothing", [Number(d.id), me.id]);

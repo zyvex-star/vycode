@@ -1,13 +1,10 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Halaman profil",
-    "Lonceng notifikasi",
-    "Ruang diskusi dengan login email (opsional)",
-    "Lencana verified untuk pengembang"
+    "Profil publik dan tombol Ikuti",
+    "Badge tambahan",
+    "Laporan langsung ke admin",
+    "Peringatan otomatis untuk pesan kasar"
   ],
-  "perbaiki": [
-    "Tampilan masuk dan daftar bergaya iOS",
-    "Verifikasi email dengan kode OTP"
-  ]
+  "perbaiki": []
 }
