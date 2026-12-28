@@ -19,12 +19,12 @@ private const val GREETING = "Selamat ulang tahun! 🎉 Semoga kodemu bebas erro
 private fun prefs(c: Context) = c.getSharedPreferences("vycode", 0)
 private fun daysIn(month: Int) = listOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month]
 
-// Jam 09.00 berikutnya pada tanggal tersebut; 29 Februari jatuh ke 1 Maret di tahun biasa
-private fun nextTime(day: Int, month: Int): Long {
+// Waktu berikutnya pada tanggal tersebut; 29 Februari jatuh ke 1 Maret di tahun biasa
+private fun nextTime(day: Int, month: Int, hour: Int, minute: Int): Long {
     val now = Calendar.getInstance()
     var year = now.get(Calendar.YEAR)
     while (true) {
-        val t = Calendar.getInstance().apply { clear(); set(year, month, day, 9, 0) }
+        val t = Calendar.getInstance().apply { clear(); set(year, month, day, hour, minute) }
         if (t.after(now)) return t.timeInMillis
         year++
     }
@@ -46,7 +46,10 @@ fun schedule(c: Context) {
     // Membuat kanal sejak awal agar Android 13+ langsung menanyakan izin notifikasi
     if (android.os.Build.VERSION.SDK_INT >= 26) (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
         .createNotificationChannel(NotificationChannel("birthday", "Ucapan ulang tahun", NotificationManager.IMPORTANCE_DEFAULT))
-    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTime(day, prefs(c).getInt("birthMonth", 0)), intent)
+    val time = nextTime(day, prefs(c).getInt("birthMonth", 0), prefs(c).getInt("birthHour", 9), prefs(c).getInt("birthMinute", 0))
+    // Tepat waktu; bila sistem menolak, pakai alarm biasa
+    runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, intent) }
+        .onFailure { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, intent) }
 }
 
 class BirthdayReceiver : BroadcastReceiver() {
@@ -65,7 +68,7 @@ class BirthdayReceiver : BroadcastReceiver() {
 }
 
 private fun save(c: Context, day: Int, month: Int) {
-    prefs(c).edit().putInt("birthDay", day).putInt("birthMonth", month).putBoolean("birthAsked", true).apply()
+    prefs(c).edit().putInt("birthDay", day).putInt("birthMonth", month).putBoolean("birthAsked2", true).apply()
     schedule(c)
 }
 
@@ -76,9 +79,22 @@ private fun DatePick(day: Int, month: Int, change: (Int, Int) -> Unit) {
 }
 
 @Composable
+private fun TimePick() {
+    val ctx = LocalContext.current.applicationContext
+    var hour by remember { mutableIntStateOf(prefs(ctx).getInt("birthHour", 9)) }
+    var minute by remember { mutableIntStateOf(prefs(ctx).getInt("birthMinute", 0)) }
+    fun store() {
+        prefs(ctx).edit().putInt("birthHour", hour).putInt("birthMinute", minute).apply()
+        schedule(ctx)
+    }
+    Dropdown("Jam", (0..23).map { "%02d".format(it) }, hour) { hour = it; store() }
+    Dropdown("Menit", (0..59).map { "%02d".format(it) }, minute) { minute = it; store() }
+}
+
+@Composable
 fun Birthday() {
     val ctx = LocalContext.current.applicationContext
-    var ask by remember { mutableStateOf(!prefs(ctx).getBoolean("birthAsked", false)) }
+    var ask by remember { mutableStateOf(!prefs(ctx).getBoolean("birthAsked2", false) && prefs(ctx).getInt("birthDay", 0) == 0) }
     var greet by remember { mutableStateOf(false) }
     var day by remember { mutableIntStateOf(0) }
     var month by remember { mutableIntStateOf(-1) }
@@ -97,6 +113,7 @@ fun Birthday() {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T("Disimpan di HP ini saja, tanpa tahun lahir.", 12, Muted)
                 DatePick(day, month) { d, m -> day = d; month = m }
+                TimePick()
             }
         },
         confirmButton = {
@@ -116,6 +133,7 @@ fun BirthdaySettings() {
     var month by remember { mutableIntStateOf(if (day == 0) -1 else prefs(ctx).getInt("birthMonth", 0)) }
     Section("Ulang Tahun") {
         DatePick(day, month) { d, m -> day = d; month = m; if (d > 0 && m >= 0) save(ctx, d, m) }
+        TimePick()
         if (day > 0) Setting("Hapus Tanggal", "Hapus") { save(ctx, 0, 0); day = 0; month = -1 }
     }
 }
