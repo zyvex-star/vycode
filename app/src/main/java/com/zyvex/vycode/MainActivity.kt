@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.*
@@ -63,7 +64,7 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
-val Orange get() = Color(accents[Options.accent].second)
+val Orange get() = Color(Options.color)
 val Bg get() = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
 val Panel get() = if (dark) Color(0xFF1C1C1E) else Color.White
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
@@ -86,7 +87,7 @@ fun Ic(i: ImageVector, tint: Color = Fg, size: Int = 22, m: Modifier = Modifier)
 @Composable
 fun Pill(label: String, m: Modifier, filled: Boolean = true, onClick: () -> Unit) =
     Box(m.height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (filled) Orange else Panel).tap(onClick), Alignment.Center) {
-        T(label, 15, if (filled) Color.Black else Fg, true)
+        T(label, 15, if (!filled) Fg else if (Orange.luminance() < .3f) Color.White else Color.Black, true)
     }
 
 @Composable
