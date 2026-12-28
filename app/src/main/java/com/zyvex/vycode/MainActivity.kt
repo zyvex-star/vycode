@@ -297,11 +297,15 @@ fun Main() {
                 "AI" to Icons.Outlined.AutoAwesome, "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { pos, (name, icon) ->
                 val i = listOf(0, 1, 2, 5, 3, 4)[pos]
                 val c = if (tab == i) Orange else Muted
-                Column(Modifier.weight(1f).tap {
+                Column(Modifier.weight(1f).height(52.dp).tap {
                     // Muat ulang dari disk: file bisa diubah AI atau Terminal
                     if (i == 2) file?.let { if (it.path !in drafts && it.isFile && it.length() < 1_000_000) code = it.readText() }
                     tab = i
-                }, horizontalAlignment = Alignment.CenterHorizontally) { Ic(icon, c); T(name, 10, c) }
+                }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Label hanya untuk menu aktif supaya tidak sesak
+                    Box(Modifier.clip(CircleShape).background(if (tab == i) Orange.copy(alpha = .16f) else Color.Transparent).padding(14.dp, 5.dp)) { Ic(icon, c) }
+                    if (tab == i) T(name, 10, c)
+                }
             }
         }
     }
