@@ -1,10 +1,12 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Profil publik dan tombol Ikuti",
-    "Badge tambahan",
-    "Laporan langsung ke admin",
-    "Peringatan otomatis untuk pesan kasar"
+    "Foto profil",
+    "Status, bio panjang, dan tautan",
+    "Badge dengan ikon dan centang"
   ],
-  "perbaiki": []
+  "perbaiki": [
+    "Peringatan sekarang muncul",
+    "Kolom isian bergaya iOS"
+  ]
 }

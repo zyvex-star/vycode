@@ -19,7 +19,7 @@ const toxic = (t) => rude.test(t.toLowerCase().replace(/[013457]/g, (c) => ({ 0:
 const MANUAL = ["Moderator", "Kontributor", "Penguji", "Donatur"];
 
 async function profile(env, id) {
-  const [p] = await sql(env, `select id, name, bio, verified, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
+  const [p] = await sql(env, `select id, name, bio, status, link, avatar_v, verified, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
     (select count(*)::int from messages where user_id = $1) as messages,
     (select count(*)::int from follows where target = $1) as followers,
     (select count(*)::int from follows where follower = $1) as following from profiles where id = $1 and not banned`, [id]);
@@ -79,6 +79,7 @@ async function admin(request, env, path) {
   else if (path === "/admin/announce/delete") await sql(env, "delete from announcements where id = $1", [d.id]);
   else if (path === "/admin/message/delete") await sql(env, "delete from messages where id = $1", [d.id]);
   else if (path === "/admin/ban") await sql(env, "update profiles set banned = not banned where id = $1", [d.id]);
+  else if (path === "/admin/avatar/remove") await sql(env, "update profiles set avatar = null, avatar_v = 0 where id = $1", [d.id]);
   else if (path === "/admin/ticket/done") await sql(env, "update tickets set done = true where id = $1", [d.id]);
   else if (path === "/admin/warn") {
     await sql(env, "update profiles set warnings = warnings + 1 where id = $1", [d.id]);
@@ -130,7 +131,7 @@ export default {
       if (path === "/") return new Response("Vycode: email terverifikasi. Kembali ke aplikasi lalu ketuk Masuk.", { headers: { "Content-Type": "text/plain;charset=utf-8" } });
       if (path === "/config") return json({ auth: env.AUTH_URL });
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
-      if (path === "/chat" && !post) return json(await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified from messages m
+      if (path === "/chat" && !post) return json(await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v from messages m
         join profiles p on p.id = m.user_id where not p.banned and m.id > $1 order by m.id desc limit 100`, [Number(searchParams.get("after")) || 0]));
       if (path === "/user" && !post) {
         const p = await profile(env, searchParams.get("id"));
@@ -139,11 +140,16 @@ export default {
         const f = viewer ? await sql(env, "select 1 from follows where follower = $1 and target = $2", [viewer.id, p.id]) : [];
         return json({ ...p, followed: f.length > 0, self: viewer?.id === p.id });
       }
+      if (path === "/avatar" && !post) {
+        const [a] = await sql(env, "select avatar from profiles where id = $1 and not banned", [searchParams.get("id")]);
+        if (!a?.avatar) return fail("Tidak ada", 404);
+        return new Response(Uint8Array.from(atob(a.avatar), (c) => c.charCodeAt(0)), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
+      }
       if (!post) return fail("Tidak ada", 404);
       const me = await user(request, env);
       if (!me) return fail("Masuk dulu dan verifikasi email", 401);
       if (me.banned) return fail("Akun diblokir", 403);
-      if (Number(request.headers.get("Content-Length")) > 4000) return fail("Terlalu besar", 413);
+      if (Number(request.headers.get("Content-Length")) > (path === "/avatar" ? 90000 : 4000)) return fail("Terlalu besar", 413);
       const d = await request.json().catch(() => ({}));
       if (path === "/chat") {
         const body = String(d.text || "").trim().slice(0, 500);
@@ -163,16 +169,29 @@ export default {
         return rows.length ? json({ ok: true }) : fail("Tunggu 5 detik", 429);
       }
       if (path === "/me") {
+        return json({ ...(await profile(env, me.id)), email: me.email, owner: me.owner });
+      }
+      if (path === "/notices") {
         const notices = await sql(env, "update notices set seen = true where user_id = $1 and not seen returning body", [me.id]);
-        return json({ ...(await profile(env, me.id)), email: me.email, owner: me.owner, notices: notices.map((x) => x.body) });
+        return json(notices.map((x) => x.body));
       }
       if (path === "/profile") {
         const name = String(d.name || "").trim().slice(0, 24);
         if (name.length < 2) return fail("Nama minimal 2 huruf");
         if (!me.owner && /zyvex|admin|vycode|moderator/i.test(name.normalize("NFKD"))) return fail("Nama itu tidak boleh dipakai");
-        const bio = String(d.bio || "").trim().slice(0, 150);
-        if (!me.owner && toxic(name + " " + bio)) return fail("Jangan pakai kata kasar");
-        await sql(env, "update profiles set name = $2, bio = $3 where id = $1", [me.id, name, bio]);
+        const bio = String(d.bio || "").trim().slice(0, 300);
+        const status = String(d.status || "").trim().slice(0, 60);
+        const link = String(d.link || "").trim().slice(0, 120);
+        if (link && !link.startsWith("https://")) return fail("Tautan harus diawali https://");
+        if (!me.owner && toxic([name, bio, status, link].join(" "))) return fail("Jangan pakai kata kasar");
+        await sql(env, "update profiles set name = $2, bio = $3, status = $4, link = $5 where id = $1", [me.id, name, bio, status, link]);
+        return json({ ok: true });
+      }
+      if (path === "/avatar") {
+        const image = String(d.image || "");
+        // Hanya JPEG kecil; kosong berarti hapus foto
+        if (image && (image.length > 80000 || !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(image))) return fail("Foto tidak valid");
+        await sql(env, "update profiles set avatar = $2, avatar_v = case when $2::text is null then 0 else avatar_v + 1 end where id = $1", [me.id, image || null]);
         return json({ ok: true });
       }
       if (path === "/follow") {

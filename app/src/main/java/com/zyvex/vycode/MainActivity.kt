@@ -111,7 +111,7 @@ fun App() {
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
         1 -> Welcome { prefs.edit().putBoolean("welcome", true).apply(); screen = 4 }
-        else -> { Main(); Notice(); Birthday() }
+        else -> { Main(); Notice(); Birthday(); Warnings() }
     }
 }
 

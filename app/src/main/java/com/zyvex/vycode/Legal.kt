@@ -37,6 +37,8 @@ Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikir
 
 API key disimpan terenkripsi di HP.
 
+Foto profil, status, bio, dan tautan yang kamu isi tampil publik dan bisa dihapus kapan saja.
+
 Nama, bio, badge, dan jumlah pengikut tampil di profil publik. Pesan diperiksa otomatis terhadap kata kasar. Laporan ke admin hanya dibaca admin.
 
 Jika kamu membuat akun untuk Diskusi, email dan password dikelola Neon Auth, sedangkan nama tampilan dan pesan disimpan di database Neon lewat server Cloudflare. Pesan tampil publik. Akun dan pesan bisa dihapus lewat tombol Hapus akun.

@@ -1,6 +1,13 @@
 package com.zyvex.vycode
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -34,7 +41,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 internal object Api {
-    private var base = ""
+    var base = ""
+        private set
 
     private fun open(url: String, body: JSONObject?, headers: Map<String, String>): Pair<String, List<String>> {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -57,26 +65,26 @@ internal object Api {
     }
 
     // Alamat server dibaca dari pengumuman.json
-    fun base(): String {
+    fun server(): String {
         if (base.isEmpty()) base = JSONObject(open("https://raw.githubusercontent.com/zyvex-star/vycode/main/pengumuman.json", null, emptyMap()).first)
             .optString("api").trimEnd('/')
         check(base.startsWith("https://")) { "Server belum disiapkan" }
         return base
     }
 
-    fun call(c: Context, path: String, body: JSONObject? = null) = open(base() + path, body, mapOf("X-Session" to Secure.get(c, "session"))).first
+    fun call(c: Context, path: String, body: JSONObject? = null) = open(server() + path, body, mapOf("X-Session" to Secure.get(c, "session"))).first
 
     // Verifikasi email lewat kode OTP
     fun otp(path: String, body: JSONObject) {
-        val auth = JSONObject(open(base() + "/config", null, emptyMap()).first).getString("auth")
-        open("$auth/email-otp/$path", body, mapOf("Origin" to base()))
+        val auth = JSONObject(open(server() + "/config", null, emptyMap()).first).getString("auth")
+        open("$auth/email-otp/$path", body, mapOf("Origin" to server()))
     }
 
     fun sign(c: Context, email: String, password: String, name: String?) {
-        val auth = JSONObject(open(base() + "/config", null, emptyMap()).first).getString("auth")
+        val auth = JSONObject(open(server() + "/config", null, emptyMap()).first).getString("auth")
         val body = JSONObject().put("email", email).put("password", password)
-        if (name != null) body.put("name", name).put("callbackURL", base())
-        val cookies = open(auth + if (name != null) "/sign-up/email" else "/sign-in/email", body, mapOf("Origin" to base())).second
+        if (name != null) body.put("name", name).put("callbackURL", server())
+        val cookies = open(auth + if (name != null) "/sign-up/email" else "/sign-in/email", body, mapOf("Origin" to server())).second
         Secure.put(c, "session", cookies.joinToString("; ") { it.substringBefore(';') })
     }
 }
@@ -96,9 +104,12 @@ private fun Screen(title: String, close: () -> Unit, content: @Composable Column
     }
 
 @Composable
-private fun Input(value: String, hint: String, m: Modifier = Modifier.fillMaxWidth(), secret: Boolean = false, change: (String) -> Unit) =
-    OutlinedTextField(value, change, m, singleLine = true, textStyle = TextStyle(color = Fg), placeholder = { T(hint, 13, Muted) },
-        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
+private fun Input(value: String, hint: String, m: Modifier = Modifier.fillMaxWidth(), secret: Boolean = false, lines: Int = 1, change: (String) -> Unit) =
+    Box(m.clip(RoundedCornerShape(if (lines == 1) 22.dp else 14.dp)).background(Panel).padding(16.dp, 12.dp)) {
+        if (value.isEmpty()) T(hint, 15, Muted)
+        BasicTextField(value, change, Modifier.fillMaxWidth(), singleLine = lines == 1, maxLines = lines, textStyle = TextStyle(color = Fg, fontSize = 15.sp), cursorBrush = SolidColor(Orange),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
+    }
 
 @Composable
 private fun RowScope.Field(icon: ImageVector, value: String, hint: String, type: KeyboardType = KeyboardType.Text, secret: Boolean = false, change: (String) -> Unit) {
@@ -187,10 +198,6 @@ private fun Chat(close: () -> Unit) {
     }
     var warning by remember { mutableStateOf("") }
     var viewing by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(logged) {
-        if (logged) withContext(Dispatchers.IO) { runCatching { JSONObject(Api.call(ctx, "/me", JSONObject())).getJSONArray("notices") }.getOrNull() }
-            ?.let { list -> if (list.length() > 0) warning = (0 until list.length()).joinToString("\n\n") { list.getString(it) } }
-    }
     if (warning.isNotEmpty()) AlertDialog(onDismissRequest = { warning = "" }, containerColor = Panel,
         title = { T("⚠️ Peringatan", 17, bold = true) }, text = { T(warning) },
         confirmButton = { T("Saya mengerti", color = Orange, bold = true, m = Modifier.tap { warning = "" }.padding(12.dp)) })
@@ -283,12 +290,15 @@ private fun Chat(close: () -> Unit) {
             LaunchedEffect(messages.firstOrNull()?.optLong("id"), scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), Arrangement.spacedBy(8.dp)) {
                 messages.asReversed().filter { it.optString("user_id") !in blocked }.forEach { m ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).tap { picked = m }.padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth()) {
+                    Avatar(m, m.optString("user_id"), 34, Modifier.padding(end = 8.dp).tap { viewing = m.optString("user_id") })
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Panel).tap { picked = m }.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             T(m.optString("name"), 13, Orange, true, Modifier.tap { viewing = m.optString("user_id") })
                             if (m.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 16, Modifier.padding(start = 4.dp))
                         }
                         T(m.optString("body"))
+                    }
                     }
                 }
             }
@@ -328,6 +338,9 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
     var me by remember { mutableStateOf<JSONObject?>(null) }
     var name by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var mood by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var version by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("Memuat...") }
     var admin by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
@@ -338,7 +351,18 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
             withContext(Dispatchers.IO) { runCatching { Api.call(ctx, path, body) } }.onSuccess(done).onFailure { status = it.message ?: "Gagal"; toast(status) }
         }
     }
-    LaunchedEffect(Unit) { if (logged) work("/me", JSONObject()) { me = JSONObject(it); name = me!!.optString("name"); bio = me!!.optString("bio"); status = "" } }
+    LaunchedEffect(version) {
+        if (logged) work("/me", JSONObject()) {
+            val o = JSONObject(it)
+            me = o; name = o.optString("name"); bio = o.optString("bio"); mood = o.optString("status"); link = o.optString("link"); status = ""
+        }
+    }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val image = withContext(Dispatchers.IO) { runCatching { shrink(ctx, uri) }.getOrNull() }
+            if (image == null) toast("Foto tidak bisa dibaca") else work("/avatar", JSONObject().put("image", image)) { version++ }
+        }
+    }
     Screen("Profil", close) {
         Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             val u = me
@@ -347,8 +371,10 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 Pill("Masuk atau daftar", Modifier.fillMaxWidth(), onClick = login)
             } else if (u == null) T(status, color = Muted, m = Modifier.padding(24.dp))
             else {
-                Box(Modifier.padding(top = 16.dp).size(88.dp).clip(CircleShape).background(Orange), Alignment.Center) {
-                    T(u.optString("name").take(1).uppercase(), 36, Color.White, true)
+                Avatar(u, u.optString("id"), 96, Modifier.padding(top = 16.dp).tap { photo.launch("image/*") })
+                Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(22.dp)) {
+                    T("Ganti foto", 13, Orange, m = Modifier.tap { photo.launch("image/*") })
+                    if (u.optInt("avatar_v") > 0) T("Hapus foto", 13, Muted, m = Modifier.tap { work("/avatar", JSONObject().put("image", "")) { version++ } })
                 }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(u.optString("name"), 22, bold = true)
@@ -358,9 +384,11 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 Stats(u)
                 Badges(u)
                 Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
-                Input(bio, "Bio", Modifier.fillMaxWidth().padding(top = 8.dp)) { bio = it.take(150) }
+                Input(mood, "Status, contoh: lagi ngoding 🚀", Modifier.fillMaxWidth().padding(top = 8.dp)) { mood = it.take(60) }
+                Input(bio, "Bio: tulis apa saja tentang kamu", Modifier.fillMaxWidth().padding(top = 8.dp), lines = 6) { bio = it.take(300) }
+                Input(link, "Tautan (https://...)", Modifier.fillMaxWidth().padding(top = 8.dp)) { link = it.take(120) }
                 Pill("Simpan profil", Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    work("/profile", JSONObject().put("name", name).put("bio", bio)) { me = JSONObject(u.toString()).put("name", name.trim()); toast("Tersimpan") }
+                    work("/profile", JSONObject().put("name", name).put("bio", bio).put("status", mood).put("link", link)) { toast("Tersimpan"); version++ }
                 }
                 if (u.optBoolean("owner")) Pill("Admin Panel", Modifier.fillMaxWidth().padding(top = 10.dp), false) { admin = true }
                 T("Keluar", 15, Orange, m = Modifier.tap { Secure.put(ctx, "session", ""); close() }.padding(16.dp))
@@ -405,7 +433,7 @@ private fun Admin(close: () -> Unit) {
                     val key = "$path$id"
                     // Ketuk dua kali supaya tidak salah hapus
                     T(if (confirm == key) "Yakin?" else label, 13, Orange, m = Modifier.tap {
-                        if (confirm != key) confirm = key else { confirm = ""; run(path, JSONObject().put("id", id)) }
+                        if (confirm != key) confirm = key else { confirm = ""; run(path, JSONObject().put("id", id)) { Toast.makeText(ctx, "Berhasil: $label", Toast.LENGTH_SHORT).show() } }
                     })
                 }
             }
@@ -440,9 +468,11 @@ private fun Admin(close: () -> Unit) {
                 Item(it.optString("name") + if (it.optBoolean("verified")) " ✔" else "", (if (it.optBoolean("banned")) "Diban" else "Aktif") + " · ${it.optInt("warnings")} peringatan · " + (it.optJSONArray("badges")?.let { a -> (0 until a.length()).joinToString(", ") { i -> a.getString(i) } } ?: ""),
                     listOf(Triple("Ban/Unban", "/admin/ban", it.get("id")), Triple("Peringatkan", "/admin/warn", it.get("id"))))
                 val id = it.getString("id")
+                val owned = it.optJSONArray("badges")?.toString() ?: ""
+                T("Hapus foto profil", 12, Muted, m = Modifier.tap { run("/admin/avatar/remove", JSONObject().put("id", id)) }.padding(bottom = 8.dp))
                 Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(14.dp)) {
                     listOf("Moderator", "Kontributor", "Penguji", "Donatur").forEach { badge ->
-                        T("± $badge", 12, Muted, m = Modifier.tap { run("/admin/badge", JSONObject().put("id", id).put("badge", badge)) })
+                        T((if (owned.contains("\"$badge\"")) "✓ " else "+ ") + badge, 12, if (owned.contains("\"$badge\"")) Orange else Muted, m = Modifier.tap { run("/admin/badge", JSONObject().put("id", id).put("badge", badge)) })
                     }
                 }
             }
@@ -463,7 +493,14 @@ private fun Badges(u: JSONObject) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         (0 until list.length()).map { list.getString(it) }.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { T(it, 12, Orange, true, Modifier.clip(CircleShape).background(Orange.copy(alpha = .15f)).padding(10.dp, 4.dp)) }
+                row.forEach { badge ->
+                    val (icon, color) = badgeStyle[badge] ?: (Icons.Outlined.Star to 0xFFFFCC33)
+                    Row(Modifier.clip(CircleShape).background(Color(color).copy(alpha = .16f)).padding(10.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Ic(icon, Color(color), 14)
+                        T(badge, 12, Color(color), true, Modifier.padding(horizontal = 4.dp))
+                        Ic(Icons.Outlined.CheckCircle, Color(color), 12)
+                    }
+                }
             }
         }
     }
@@ -492,12 +529,17 @@ private fun UserProfile(id: String, close: () -> Unit) {
         val p = u
         if (p == null) T("Memuat...", color = Muted)
         else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(top = 16.dp).size(88.dp).clip(CircleShape).background(Orange), Alignment.Center) { T(p.optString("name").take(1).uppercase(), 36, Color.White, true) }
+            Avatar(p, p.optString("id"), 96, Modifier.padding(top = 16.dp))
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(p.optString("name"), 22, bold = true)
                 if (p.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
             }
+            if (p.optString("status").isNotEmpty()) T(p.optString("status"), 13, Muted, center = true)
             if (p.optString("bio").isNotEmpty()) T(p.optString("bio"), 14, center = true)
+            val site = p.optString("link")
+            if (site.startsWith("https://")) T(site, 13, Orange, m = Modifier.tap {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }.padding(6.dp))
             Stats(p)
             Badges(p)
             if (!p.optBoolean("self")) {
@@ -514,4 +556,51 @@ private fun UserProfile(id: String, close: () -> Unit) {
             }
         }
     }
+}
+
+private val badgeStyle = mapOf(
+    "Terverifikasi" to (Icons.Outlined.Verified to 0xFF3B9EFF), "Moderator" to (Icons.Outlined.Shield to 0xFF34D17A),
+    "Kontributor" to (Icons.Outlined.Code to 0xFFB07CFF), "Penguji" to (Icons.Outlined.BugReport to 0xFF2DD4BF),
+    "Donatur" to (Icons.Outlined.Favorite to 0xFFFF6FB5), "Pendatang Baru" to (Icons.Outlined.Spa to 0xFF9AE66E),
+    "Anggota Lama" to (Icons.Outlined.Star to 0xFFFFCC33), "Aktif Ngobrol" to (Icons.Outlined.Forum to 0xFFFF7A00),
+    "Legenda" to (Icons.Outlined.EmojiEvents to 0xFFFFB020), "Populer" to (Icons.Outlined.Whatshot to 0xFFFF5A5F))
+
+@Composable
+private fun Avatar(u: JSONObject, id: String, size: Int, m: Modifier = Modifier) =
+    Box(m.size(size.dp).clip(CircleShape).background(Orange), Alignment.Center) {
+        T(u.optString("name").take(1).uppercase(), size * 2 / 5, Color.White, true)
+        val v = u.optInt("avatar_v")
+        if (v > 0) AsyncImage("${Api.base}/avatar?id=${android.net.Uri.encode(id)}&v=$v", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+
+// Potong tengah dan kecilkan menjadi JPEG 192 px
+private fun shrink(c: Context, uri: android.net.Uri): String {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val options = BitmapFactory.Options().apply { inSampleSize = (minOf(bounds.outWidth, bounds.outHeight) / 384).coerceAtLeast(1) }
+    val full = c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, options) }!!
+    val side = minOf(full.width, full.height)
+    val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
+    val out = java.io.ByteArrayOutputStream()
+    Bitmap.createScaledBitmap(square, 192, 192, true).compress(Bitmap.CompressFormat.JPEG, 80, out)
+    return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+}
+
+// Peringatan muncul di layar mana pun, diperiksa tiap 15 detik
+@Composable
+fun Warnings() {
+    val ctx = LocalContext.current.applicationContext
+    var warning by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (warning.isEmpty() && Secure.get(ctx, "session").isNotEmpty()) {
+                val list = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/notices", JSONObject())) }.getOrNull() }
+                if (list != null && list.length() > 0) warning = (0 until list.length()).joinToString("\n\n") { list.getString(it) }
+            }
+            delay(15000)
+        }
+    }
+    if (warning.isNotEmpty()) AlertDialog(onDismissRequest = {}, containerColor = Panel,
+        title = { T("⚠️ Peringatan", 17, bold = true) }, text = { T(warning) },
+        confirmButton = { T("Saya mengerti", color = Orange, bold = true, m = Modifier.tap { warning = "" }.padding(12.dp)) })
 }
