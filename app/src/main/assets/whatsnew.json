@@ -5,5 +5,8 @@
     "Ruang diskusi dengan login email (opsional)",
     "Lencana verified untuk pengembang"
   ],
-  "perbaiki": []
+  "perbaiki": [
+    "Tampilan masuk dan daftar bergaya iOS",
+    "Verifikasi email dengan kode OTP"
+  ]
 }

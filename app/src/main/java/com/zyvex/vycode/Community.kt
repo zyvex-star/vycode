@@ -18,6 +18,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
@@ -59,6 +65,12 @@ private object Api {
 
     fun call(c: Context, path: String, body: JSONObject? = null) = open(base() + path, body, mapOf("X-Session" to Secure.get(c, "session"))).first
 
+    // Verifikasi email lewat kode OTP
+    fun otp(path: String, body: JSONObject) {
+        val auth = JSONObject(open(base() + "/config", null, emptyMap()).first).getString("auth")
+        open("$auth/email-otp/$path", body, mapOf("Origin" to base()))
+    }
+
     fun sign(c: Context, email: String, password: String, name: String?) {
         val auth = JSONObject(open(base() + "/config", null, emptyMap()).first).getString("auth")
         val body = JSONObject().put("email", email).put("password", password)
@@ -86,6 +98,20 @@ private fun Screen(title: String, close: () -> Unit, content: @Composable Column
 private fun Input(value: String, hint: String, m: Modifier = Modifier.fillMaxWidth(), secret: Boolean = false, change: (String) -> Unit) =
     OutlinedTextField(value, change, m, singleLine = true, textStyle = TextStyle(color = Fg), placeholder = { T(hint, 13, Muted) },
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
+
+@Composable
+private fun RowScope.Field(icon: ImageVector, value: String, hint: String, type: KeyboardType = KeyboardType.Text, secret: Boolean = false, change: (String) -> Unit) {
+    Ic(icon, Muted, 20, Modifier.padding(end = 12.dp))
+    Box(Modifier.weight(1f)) {
+        if (value.isEmpty()) T(hint, 15, Muted)
+        BasicTextField(value, change, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Fg, fontSize = 15.sp), cursorBrush = SolidColor(Orange),
+            keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
+    }
+}
+
+@Composable
+private fun Line() = Box(Modifier.padding(start = 48.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .25f)))
 
 // Tombol lonceng dan diskusi di Beranda
 @Composable
@@ -132,6 +158,10 @@ private fun Chat(close: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
     var agree by remember { mutableStateOf(false) }
+    var show by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<JSONObject>()) }
     var blocked by remember { mutableStateOf(prefs.getStringSet("blocked", emptySet())!!.toSet()) }
     var picked by remember { mutableStateOf<JSONObject?>(null) }
@@ -153,19 +183,87 @@ private fun Chat(close: () -> Unit) {
     }
     Screen("Diskusi", close) {
         if (status.isNotEmpty()) T(status, 12, Color(0xFFFF6B6B))
-        if (login && !logged) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            if (register) Input(name, "Nama tampilan") { name = it.take(24) }
-            Input(email, "Email") { email = it.trim() }
-            Input(password, "Password (minimal 8 karakter)", secret = true) { password = it }
-            T((if (agree) "☑" else "☐") + " Saya sopan, tidak spam, dan tidak membagikan data pribadi", 13, m = Modifier.tap { agree = !agree }.padding(6.dp))
-            Pill(if (register) "Daftar" else "Masuk", Modifier.fillMaxWidth()) {
-                if (!agree) toast("Setujui aturan dulu")
-                else if (register) work({ Api.sign(ctx, email, password, name.ifBlank { "Pengguna" }) }) {
-                    register = false; toast("Cek email, ketuk tautan verifikasi, lalu Masuk")
-                } else work({ Api.sign(ctx, email, password, null) }) { logged = true; password = "" }
+        if (login && !logged && verifying) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(24.dp))
+            Logo(72)
+            T("Cek emailmu", 26, bold = true, m = Modifier.padding(top = 14.dp))
+            T("Masukkan 6 digit kode yang dikirim ke\n$email\nBerlaku 5 menit. Lihat juga folder spam.", 13, Muted, center = true)
+            Row(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(Icons.Outlined.Lock, code, "Kode verifikasi", KeyboardType.Number) { code = it.filter(Char::isDigit).take(6) }
             }
-            T(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar", 13, Orange, m = Modifier.tap { register = !register }.padding(8.dp))
-            T("Kembali", 13, Muted, m = Modifier.tap { login = false }.padding(8.dp))
+            Pill(if (busy) "Memproses..." else "Verifikasi", Modifier.padding(top = 18.dp).fillMaxWidth().height(52.dp)) {
+                if (busy) return@Pill
+                if (code.length != 6) toast("Kode harus 6 digit")
+                else {
+                    busy = true
+                    scope.launch {
+                        val e = withContext(Dispatchers.IO) {
+                            runCatching {
+                                Api.otp("verify-email", JSONObject().put("email", email).put("otp", code))
+                                Api.sign(ctx, email, password, null)
+                            }.exceptionOrNull()
+                        }
+                        busy = false
+                        if (e != null) toast(e.message ?: "Gagal")
+                        else { verifying = false; logged = true; password = ""; code = "" }
+                    }
+                }
+            }
+            T("Kirim ulang kode", 15, Orange, m = Modifier.tap {
+                work({ Api.otp("send-verification-otp", JSONObject().put("email", email).put("type", "email-verification")) }) { toast("Kode baru dikirim") }
+            }.padding(16.dp))
+            T("Kembali", 13, Muted, m = Modifier.tap { verifying = false; register = false }.padding(8.dp))
+        } else if (login && !logged) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(20.dp))
+            Logo(72)
+            T(if (register) "Buat akun" else "Selamat datang", 26, bold = true, m = Modifier.padding(top = 14.dp))
+            T("Masuk hanya untuk ikut berdiskusi", 13, Muted)
+            // Pilihan segmen ala iOS
+            Row(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(3.dp)) {
+                listOf("Masuk", "Daftar").forEachIndexed { i, label ->
+                    val on = register == (i == 1)
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Muted.copy(alpha = .3f) else Color.Transparent)
+                        .tap { register = i == 1 }.padding(vertical = 8.dp), Alignment.Center) { T(label, 14, bold = on) }
+                }
+            }
+            Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                if (register) {
+                    Row(Modifier.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) { Field(Icons.Outlined.Person, name, "Nama tampilan") { name = it.take(24) } }
+                    Line()
+                }
+                Row(Modifier.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) { Field(Icons.Outlined.Email, email, "Email", KeyboardType.Email) { email = it.trim() } }
+                Line()
+                Row(Modifier.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Field(Icons.Outlined.Lock, password, "Password (min. 8 karakter)", KeyboardType.Password, !show) { password = it } } }
+                    Ic(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, Muted, 20, Modifier.tap { show = !show })
+                }
+            }
+            Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))) {
+                Toggle("Saya sopan dan tidak spam", agree) { agree = !agree }
+            }
+            T("Jangan bagikan data pribadi di diskusi.", 12, Muted, m = Modifier.padding(top = 6.dp))
+            Pill(if (busy) "Memproses..." else if (register) "Daftar" else "Masuk", Modifier.padding(top = 18.dp).fillMaxWidth().height(52.dp)) {
+                if (busy) return@Pill
+                if (!agree) toast("Aktifkan persetujuan dulu")
+                else if (email.isEmpty() || password.length < 8 || (register && name.isBlank())) toast("Lengkapi isian dulu")
+                else {
+                    busy = true
+                    val signingUp = register
+                    scope.launch {
+                        val e = withContext(Dispatchers.IO) { runCatching { Api.sign(ctx, email, password, if (signingUp) name.trim() else null) }.exceptionOrNull() }
+                        busy = false
+                        // Akun yang belum terverifikasi juga diarahkan ke layar kode
+                        if (e != null && !signingUp && e.message?.contains("verif", true) == true) {
+                            verifying = true
+                            work({ Api.otp("send-verification-otp", JSONObject().put("email", email).put("type", "email-verification")) }) {}
+                        }
+                        else if (e != null) toast(e.message ?: "Gagal")
+                        else if (signingUp) { code = ""; verifying = true }
+                        else { logged = true; password = "" }
+                    }
+                }
+            }
+            T("Nanti saja", 15, Orange, m = Modifier.tap { login = false }.padding(16.dp))
         } else {
             val scroll = rememberScrollState()
             LaunchedEffect(messages.firstOrNull()?.optLong("id"), scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
