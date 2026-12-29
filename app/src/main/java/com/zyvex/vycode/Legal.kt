@@ -37,6 +37,8 @@ Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikir
 
 API key disimpan terenkripsi di HP.
 
+Komunitas, keanggotaan, dan pesannya disimpan di server dan dapat dilihat pengguna lain.
+
 Foto profil, status, bio, dan tautan yang kamu isi tampil publik dan bisa dihapus kapan saja.
 
 Nama, bio, badge, dan jumlah pengikut tampil di profil publik. Pesan diperiksa otomatis terhadap kata kasar. Laporan ke admin hanya dibaca admin.

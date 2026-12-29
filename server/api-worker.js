@@ -19,7 +19,7 @@ const toxic = (t) => rude.test(t.toLowerCase().replace(/[013457]/g, (c) => ({ 0:
 const MANUAL = ["Moderator", "Kontributor", "Penguji", "Donatur"];
 
 async function profile(env, id) {
-  const [p] = await sql(env, `select id, name, bio, status, link, avatar_v, verified, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
+  const [p] = await sql(env, `select id, name, bio, status, link, title, avatar_v, verified, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
     (select count(*)::int from messages where user_id = $1) as messages,
     (select count(*)::int from follows where target = $1) as followers,
     (select count(*)::int from follows where follower = $1) as following from profiles where id = $1 and not banned`, [id]);
@@ -34,6 +34,9 @@ async function profile(env, id) {
 async function warn(env, id, text) {
   await sql(env, "insert into notices (user_id, body) values ($1, $2)", [id, text]);
 }
+
+// Poin: 1 per pesan, 10 per anggota. Level n butuh 50 x (n-1)^2 poin
+const levelOf = (points) => Math.floor(Math.sqrt(points / 50)) + 1;
 
 const hash = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 
@@ -68,9 +71,14 @@ async function admin(request, env, path) {
   }
   if (path === "/admin/data") return json({
     users: await sql(env, "select id, name, verified, banned, array_to_json(badges) as badges, warnings from profiles order by created_at desc limit 200"),
-    messages: await sql(env, `select m.id, m.body, p.name, p.id as user_id, (select count(*)::int from reports r where r.message_id = m.id) as reports
-      from messages m join profiles p on p.id = m.user_id order by reports desc, m.id desc limit 100`),
+    messages: await sql(env, `select m.id, m.body, p.name, p.id as user_id, k.name as club, (select count(*)::int from reports r where r.message_id = m.id) as reports
+      from messages m join profiles p on p.id = m.user_id left join clubs k on k.id = m.club_id order by reports desc, m.id desc limit 100`),
     announcements: await sql(env, "select id, title, body from announcements order by id desc limit 50"),
+    rewards: await sql(env, "select id, badge, level from rewards order by level, id"),
+    clubs: (await sql(env, `select c.id, c.name, array_to_json(c.badges) as badges, c.banned, c.level_override,
+      (select count(*)::int from members m where m.club_id = c.id) as members,
+      (select count(*)::int from messages x where x.club_id = c.id) as chats from clubs c order by c.id desc limit 100`))
+      .map((c) => ({ ...c, level: c.level_override || levelOf(c.chats + c.members * 10) })),
     tickets: await sql(env, `select t.id, t.body, p.name, t.target_id, q.name as target from tickets t join profiles p on p.id = t.user_id
       left join profiles q on q.id = t.target_id where not t.done order by t.id desc limit 100`),
   });
@@ -80,6 +88,23 @@ async function admin(request, env, path) {
   else if (path === "/admin/message/delete") await sql(env, "delete from messages where id = $1", [d.id]);
   else if (path === "/admin/ban") await sql(env, "update profiles set banned = not banned where id = $1", [d.id]);
   else if (path === "/admin/avatar/remove") await sql(env, "update profiles set avatar = null, avatar_v = 0 where id = $1", [d.id]);
+  else if (path === "/admin/verify") await sql(env, "update profiles set verified = not verified where id = $1", [d.id]);
+  else if (path === "/admin/reward") {
+    const badge = String(d.badge || "").trim().slice(0, 30), level = Math.floor(Number(d.level));
+    if (!badge || !(level >= 1 && level <= 100)) return fail("Isi nama badge dan level 1-100");
+    await sql(env, "insert into rewards (badge, level) values ($1, $2) on conflict (badge) do update set level = excluded.level", [badge, level]);
+  } else if (path === "/admin/reward/delete") await sql(env, "delete from rewards where id = $1", [d.id]);
+  else if (path === "/admin/club/badge") {
+    const badge = String(d.badge || "").trim().slice(0, 30);
+    if (!badge) return fail("Nama badge kosong");
+    await sql(env, "update clubs set badges = case when $2 = any(badges) then array_remove(badges, $2) else array_append(badges, $2) end where id = $1", [d.id, badge]);
+  }
+  else if (path === "/admin/club/ban") await sql(env, "update clubs set banned = not banned where id = $1", [d.id]);
+  else if (path === "/admin/club/level") {
+    const level = Math.floor(Number(d.level)) || 0;
+    if (level < 0 || level > 100) return fail("Level 1-100");
+    await sql(env, "update clubs set level_override = nullif($2::int, 0) where id = $1", [d.id, level]);
+  }
   else if (path === "/admin/ticket/done") await sql(env, "update tickets set done = true where id = $1", [d.id]);
   else if (path === "/admin/warn") {
     await sql(env, "update profiles set warnings = warnings + 1 where id = $1", [d.id]);
@@ -131,8 +156,30 @@ export default {
       if (path === "/") return new Response("Vycode: email terverifikasi. Kembali ke aplikasi lalu ketuk Masuk.", { headers: { "Content-Type": "text/plain;charset=utf-8" } });
       if (path === "/config") return json({ auth: env.AUTH_URL });
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
-      if (path === "/chat" && !post) return json(await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v from messages m
-        join profiles p on p.id = m.user_id where not p.banned and m.id > $1 order by m.id desc limit 100`, [Number(searchParams.get("after")) || 0]));
+      if (path === "/rewards" && !post) return json(await sql(env, "select id, badge, level from rewards order by level, id"));
+      if (path === "/chat" && !post) return json(await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v, p.title from messages m
+        join profiles p on p.id = m.user_id where not p.banned and m.club_id is not distinct from $1::bigint and not exists (select 1 from clubs k where k.id = m.club_id and k.banned) order by m.id desc limit 100`,
+        [Number(searchParams.get("club")) || null]));
+      if (path === "/clubs" && !post) {
+        const viewer = await user(request, env);
+        const rows = await sql(env, `select c.id, c.name, c.about, c.owner, array_to_json(c.badges) as badges, c.banned, c.level_override,
+          (select count(*)::int from members m where m.club_id = c.id) as members,
+          (select count(*)::int from messages x where x.club_id = c.id) as chats,
+          exists(select 1 from members m where m.club_id = c.id and m.user_id = $1) as joined,
+          exists(select 1 from neon_auth."user" u where u.id::text = c.owner and lower(u.email) = lower($2)) as official
+          from clubs c where not c.banned or $3::boolean order by official desc, members desc, c.id limit 100`, [viewer?.id || "", String(env.OWNER_EMAIL), !!viewer?.owner]);
+        return json(rows.map(({ owner, chats, ...c }) => {
+          // Klub buatan pemilik aplikasi otomatis Official dan Terverifikasi
+          const own = (c.badges || []).filter((b) => b !== "Official" && b !== "Terverifikasi");
+          const verified = c.official || (c.badges || []).includes("Terverifikasi");
+          c.badges = [...(c.official ? ["Official"] : []), ...(verified ? ["Terverifikasi"] : []), ...own];
+          c.verified = verified;
+          const points = chats + c.members * 10;
+          const level = c.level_override || levelOf(points);
+          const base = 50 * (level - 1) ** 2, next = 50 * level ** 2;
+          return { ...c, points, level, next, progress: c.level_override ? 1 : (points - base) / (next - base), mine: viewer?.id === owner, canDelete: viewer?.id === owner || !!viewer?.owner };
+        }));
+      }
       if (path === "/user" && !post) {
         const p = await profile(env, searchParams.get("id"));
         if (!p) return fail("Pengguna tidak ditemukan", 404);
@@ -164,8 +211,11 @@ export default {
           await warn(env, me.id, text);
           return fail(text, 422);
         }
-        const rows = await sql(env, `insert into messages (user_id, body) select $1, $2
-          where not exists (select 1 from messages where user_id = $1 and created_at > now() - interval '5 seconds') returning id`, [me.id, body]);
+        const club = Number(d.club) || null;
+        if (club && (await sql(env, "select 1 from clubs where id = $1 and banned", [club])).length) return fail("Komunitas ini diblokir", 403);
+        if (club && !(await sql(env, "select 1 from members where club_id = $1 and user_id = $2", [club, me.id])).length) return fail("Gabung dulu ke komunitas ini", 403);
+        const rows = await sql(env, `insert into messages (user_id, body, club_id) select $1, $2, $3::bigint
+          where not exists (select 1 from messages where user_id = $1 and created_at > now() - interval '5 seconds') returning id`, [me.id, body, club]);
         return rows.length ? json({ ok: true }) : fail("Tunggu 5 detik", 429);
       }
       if (path === "/me") {
@@ -185,6 +235,44 @@ export default {
         if (link && !link.startsWith("https://")) return fail("Tautan harus diawali https://");
         if (!me.owner && toxic([name, bio, status, link].join(" "))) return fail("Jangan pakai kata kasar");
         await sql(env, "update profiles set name = $2, bio = $3, status = $4, link = $5 where id = $1", [me.id, name, bio, status, link]);
+        return json({ ok: true });
+      }
+      if (path === "/clubs/create") {
+        const name = String(d.name || "").trim().slice(0, 30), about = String(d.about || "").trim().slice(0, 150);
+        if (name.length < 3) return fail("Nama minimal 3 huruf");
+        if (!me.owner && (toxic(name + " " + about) || /zyvex|admin|vycode|official/i.test(name.normalize("NFKD")))) return fail("Nama atau isi itu tidak boleh dipakai");
+        const [{ n }] = await sql(env, "select count(*)::int as n from clubs where owner = $1", [me.id]);
+        if (!me.owner && n >= 3) return fail("Maksimal 3 komunitas per akun");
+        const [c] = await sql(env, "insert into clubs (name, about, owner) values ($1, $2, $3) on conflict do nothing returning id", [name, about, me.id]);
+        if (!c) return fail("Nama sudah dipakai");
+        await sql(env, "insert into members (club_id, user_id) values ($1, $2)", [c.id, me.id]);
+        return json({ ok: true });
+      }
+      if (path === "/clubs/join") {
+        if ((await sql(env, "select 1 from clubs where id = $1 and banned", [d.id])).length) return fail("Komunitas ini diblokir", 403);
+        const gone = await sql(env, "delete from members where club_id = $1 and user_id = $2 returning 1", [d.id, me.id]);
+        if (!gone.length) await sql(env, "insert into members (club_id, user_id) values ($1, $2)", [d.id, me.id]);
+        return json({ ok: true });
+      }
+      if (path === "/clubs/redeem") {
+        const [c] = await sql(env, `select (select count(*)::int from members m where m.club_id = c.id) as members,
+          (select count(*)::int from messages x where x.club_id = c.id) as chats, c.level_override from clubs c where c.id = $1 and c.owner = $2 and not c.banned`, [d.id, me.id]);
+        if (!c) return fail("Hanya pemilik komunitas", 403);
+        const [r] = await sql(env, "select badge, level from rewards where id = $1", [d.reward]);
+        if (!r) return fail("Hadiah tidak ada", 404);
+        if ((c.level_override || levelOf(c.chats + c.members * 10)) < r.level) return fail(`Butuh level ${r.level}`);
+        await sql(env, "update clubs set badges = array_append(badges, $2) where id = $1 and not ($2 = any(badges))", [d.id, r.badge]);
+        return json({ ok: true });
+      }
+      if (path === "/clubs/delete") {
+        await sql(env, "delete from clubs where id = $1 and (owner = $2 or $3::boolean)", [d.id, me.id, me.owner]);
+        return json({ ok: true });
+      }
+      if (path === "/title") {
+        const title = String(d.title || "");
+        const p = await profile(env, me.id);
+        if (title && (title === "Terverifikasi" || !p.badges.includes(title))) return fail("Badge itu belum kamu punya");
+        await sql(env, "update profiles set title = $2 where id = $1", [me.id, title]);
         return json({ ok: true });
       }
       if (path === "/avatar") {

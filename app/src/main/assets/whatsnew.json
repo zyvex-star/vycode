@@ -1,12 +1,11 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Foto profil",
-    "Status, bio panjang, dan tautan",
-    "Badge dengan ikon dan centang"
+    "Komunitas dengan obrolan sendiri",
+    "Level komunitas dan redeem badge klub",
+    "Badge Official dan Terverifikasi untuk klub",
+    "Moderasi komunitas dan Admin Panel bergaya iOS",
+    "Badge pilihan di samping nama"
   ],
-  "perbaiki": [
-    "Peringatan sekarang muncul",
-    "Kolom isian bergaya iOS"
-  ]
+  "perbaiki": []
 }
