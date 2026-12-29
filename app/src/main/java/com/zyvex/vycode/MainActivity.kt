@@ -406,9 +406,10 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })
             if (files.isEmpty()) Empty("Belum ada file atau folder.\nTekan + untuk membuat.")
             else Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(16.dp, 6.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
                 nodes.filter { it.first.name.contains(query, ignoreCase = true) }.forEach { (f, depth) ->
                     val opened = f.path in expanded
-                    Row(Modifier.fillMaxWidth().background(if (f == target) Panel else Bg).tap {
+                    Row(Modifier.fillMaxWidth().background(if (f == target) Orange.copy(alpha = .14f) else Color.Transparent).tap {
                         if (!f.isDirectory) open(f)
                         else choose = f
                     }.padding(start = (12 + depth * 18).dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -417,6 +418,8 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
                         T(f.name, m = Modifier.padding(start = 10.dp).weight(1f))
                         Ic(Icons.Outlined.MoreVert, Muted, 20, Modifier.tap { menu = f })
                     }
+                    Box(Modifier.padding(start = (48 + depth * 18).dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .2f)))
+                }
                 }
             }
         }

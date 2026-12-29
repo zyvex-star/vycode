@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -153,17 +154,28 @@ fun GitScreen(root: File, dir: File, terminal: () -> Unit) {
         else Shell.send("cd ${quote(path)} && $cmd")
         terminal()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        T("Git", 18, bold = true)
-        T("Folder: $path\n(ikut folder yang dibuka di Beranda)", 12, Muted)
-        Action("Pasang git (sekali saja)") { run("vyd i git && git config --global --add safe.directory '*'") }
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Fg), placeholder = { T("URL repo", color = Muted) })
-        Action("Clone") { if (url.isNotBlank()) run("git clone ${quote(url.trim())}") }
-        Action("Init") { run("git init -b main") }
-        Action("Status") { run("git status") }
-        Action("Pull") { run("git pull") }
-        OutlinedTextField(message, { message = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Fg), placeholder = { T("Pesan commit", color = Muted) })
-        Action("Commit semua") { if (message.isNotBlank()) run("git add -A && git commit -m ${quote(message.trim())}") }
-        Action("Push") { run("git push -u origin HEAD") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header("Git")
+        T("Folder: $path\n(ikut folder yang dibuka di Beranda)", 12, Muted, m = Modifier.padding(horizontal = 32.dp))
+        Section("Persiapan") {
+            Setting("Pasang git", "Sekali saja") { run("vyd i git && git config --global --add safe.directory '*'") }
+        }
+        Section("Repositori") {
+            Column(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
+                OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { T("URL repo", color = Muted) })
+            }
+            Setting("Clone", "") { if (url.isNotBlank()) run("git clone ${quote(url.trim())}") }
+            Setting("Init", "") { run("git init -b main") }
+            Setting("Status", "") { run("git status") }
+            Setting("Pull", "") { run("git pull") }
+        }
+        Section("Commit") {
+            Column(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
+                OutlinedTextField(message, { message = it }, singleLine = true, placeholder = { T("Pesan commit", color = Muted) })
+            }
+            Setting("Commit semua", "") { if (message.isNotBlank()) run("git add -A && git commit -m ${quote(message.trim())}") }
+            Setting("Push", "") { run("git push -u origin HEAD") }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }

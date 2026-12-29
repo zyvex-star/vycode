@@ -3,7 +3,6 @@ package com.zyvex.vycode
 import android.content.Context
 import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
