@@ -1,6 +1,8 @@
 package com.zyvex.vycode
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +33,10 @@ internal fun Clubs(close: () -> Unit) {
     var sure by remember { mutableLongStateOf(0) }
     var rewards by remember { mutableStateOf(listOf<JSONObject>()) }
     var redeeming by remember { mutableLongStateOf(0) }
+    var listing by remember { mutableStateOf<JSONObject?>(null) }
+    var members by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }
+    var photoFor by remember { mutableLongStateOf(0) }
     // path null berarti hanya memuat ulang
     fun run(path: String?, body: JSONObject = JSONObject(), done: () -> Unit = {}) {
         scope.launch {
@@ -43,6 +49,13 @@ internal fun Clubs(close: () -> Unit) {
                 status = ""
                 Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val image = withContext(Dispatchers.IO) { runCatching { shrink(ctx, uri) }.getOrNull() }
+            if (image == null) Toast.makeText(ctx, "Foto tidak bisa dibaca", Toast.LENGTH_LONG).show()
+            else run("/clubs/avatar", JSONObject().put("id", photoFor).put("image", image))
         }
     }
     LaunchedEffect(Unit) {
@@ -67,7 +80,8 @@ internal fun Clubs(close: () -> Unit) {
                 val id = c.optLong("id")
                 val joined = c.optBoolean("joined")
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(c, id.toString(), 46, Modifier.padding(end = 12.dp), "club-avatar")
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             T(c.optString("name"), 17, bold = true, m = Modifier.weight(1f, false))
                             if (c.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 18, Modifier.padding(start = 5.dp))
@@ -82,7 +96,9 @@ internal fun Clubs(close: () -> Unit) {
                         Box(Modifier.fillMaxWidth(c.optDouble("progress", 0.0).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Orange))
                     }
                     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(22.dp)) {
-                        T("Buka obrolan", 14, Orange, m = Modifier.tap { chat = c })
+                        T("Obrolan", 14, Orange, m = Modifier.tap { chat = c })
+                        T("Anggota", 14, Orange, m = Modifier.tap { listing = c })
+                        if (c.optBoolean("canDelete")) T("Foto", 14, Orange, m = Modifier.tap { photoFor = id; photo.launch("image/*") })
                         if (!c.optBoolean("mine")) T(if (joined) "Keluar" else "Gabung", 14, if (joined) Muted else Orange, !joined, Modifier.tap {
                             run("/clubs/join", JSONObject().put("id", id))
                         })
@@ -110,6 +126,30 @@ internal fun Clubs(close: () -> Unit) {
         }
     }
     chat?.let { Chat(it) { chat = null; run(null) } }
+    listing?.let { club ->
+        LaunchedEffect(club) {
+            members = null
+            members = withContext(Dispatchers.IO) {
+                runCatching { JSONArray(Api.call(ctx, "/clubs/members?id=${club.optLong("id")}")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrDefault(emptyList())
+            }
+        }
+        Screen("Anggota", { listing = null }) {
+            T(club.optString("name"), 13, Muted)
+            Column(Modifier.padding(top = 10.dp).verticalScroll(rememberScrollState())) {
+                if (members == null) T("Memuat...", color = Muted)
+                members?.forEach { m ->
+                    Row(Modifier.fillMaxWidth().tap { viewing = m.optString("id") }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(m, m.optString("id"), 40, Modifier.padding(end = 12.dp))
+                        T(m.optString("name"), 15, bold = true)
+                        if (m.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 16, Modifier.padding(start = 4.dp))
+                        NameBadge(m)
+                        if (m.optBoolean("leader")) T("Ketua", 11, Muted, m = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+    viewing?.let { UserProfile(it) { viewing = null } }
 }
 
 internal fun owned(c: JSONObject): List<String> = c.optJSONArray("badges")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()

@@ -396,6 +396,15 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                         work("/title", JSONObject().put("title", if (i == 0) "" else choices[i])) { version++ }
                     }
                 }
+                val mine = u.optJSONArray("clubs")?.objects().orEmpty()
+                if (mine.isNotEmpty()) Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp))) {
+                    val options = listOf("Otomatis", "Sembunyikan") + mine.map { it.optString("name") }
+                    val chosen = if (u.isNull("club_tag")) 0 else if (u.optLong("club_tag") == 0L) 1 else (mine.indexOfFirst { it.optLong("id") == u.optLong("club_tag") } + 2).let { if (it < 2) 0 else it }
+                    Dropdown("Tag klub di nama", options, chosen) { i ->
+                        val value: Any = when (i) { 0 -> JSONObject.NULL; 1 -> 0; else -> mine[i - 2].optLong("id") }
+                        work("/clubtag", JSONObject().put("club", value)) { version++ }
+                    }
+                }
                 Input(mood, "Status, contoh: lagi ngoding 🚀", Modifier.fillMaxWidth().padding(top = 8.dp)) { mood = it.take(60) }
                 Input(bio, "Bio: tulis apa saja tentang kamu", Modifier.fillMaxWidth().padding(top = 8.dp), lines = 6) { bio = it.take(300) }
                 Input(link, "Tautan (https://...)", Modifier.fillMaxWidth().padding(top = 8.dp)) { link = it.take(120) }
@@ -566,7 +575,7 @@ private fun Badges(u: JSONObject) {
 
 // Profil pengguna lain
 @Composable
-private fun UserProfile(id: String, close: () -> Unit) {
+internal fun UserProfile(id: String, close: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var u by remember { mutableStateOf<JSONObject?>(null) }
@@ -625,15 +634,15 @@ internal val badgeStyle = mapOf(
     "Legenda" to (Icons.Outlined.EmojiEvents to 0xFFFFB020), "Populer" to (Icons.Outlined.Whatshot to 0xFFFF5A5F))
 
 @Composable
-private fun Avatar(u: JSONObject, id: String, size: Int, m: Modifier = Modifier) =
+internal fun Avatar(u: JSONObject, id: String, size: Int, m: Modifier = Modifier, path: String = "avatar") =
     Box(m.size(size.dp).clip(CircleShape).background(Orange), Alignment.Center) {
         T(u.optString("name").take(1).uppercase(), size * 2 / 5, Color.White, true)
         val v = u.optInt("avatar_v")
-        if (v > 0) AsyncImage("${Api.base}/avatar?id=${android.net.Uri.encode(id)}&v=$v", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (v > 0) AsyncImage("${Api.base}/$path?id=${android.net.Uri.encode(id)}&v=$v", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 
 // Potong tengah dan kecilkan menjadi JPEG 192 px
-private fun shrink(c: Context, uri: android.net.Uri): String {
+internal fun shrink(c: Context, uri: android.net.Uri): String {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
     val options = BitmapFactory.Options().apply { inSampleSize = (minOf(bounds.outWidth, bounds.outHeight) / 384).coerceAtLeast(1) }
@@ -666,10 +675,10 @@ fun Warnings() {
 
 // Badge pilihan pengguna yang tampil di samping nama
 @Composable
-private fun NameBadge(u: JSONObject) {
-    val title = u.optString("title")
-    val (icon, color) = badgeStyle[title] ?: return
-    Ic(icon, Color(color), 16, Modifier.padding(start = 4.dp))
+internal fun NameBadge(u: JSONObject) {
+    badgeStyle[u.optString("title")]?.let { (icon, color) -> Ic(icon, Color(color), 16, Modifier.padding(start = 4.dp)) }
+    val club = u.optString("club")
+    if (club.isNotEmpty()) T(club, 10, Orange, true, Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(Orange.copy(alpha = .16f)).padding(6.dp, 1.dp))
 }
 
 // Segmented control ala iOS
