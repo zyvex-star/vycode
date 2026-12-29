@@ -1,7 +1,13 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Dialog, kolom isian, daftar file, dan Git bergaya iOS"
+    "Lupa password",
+    "Cari dan ganti di editor dan proyek",
+    "Terminal tetap hidup di latar belakang",
+    "Notifikasi berkala"
   ],
-  "perbaiki": []
+  "perbaiki": [
+    "Kunci tanda tangan baru",
+    "Batas percobaan masuk"
+  ]
 }

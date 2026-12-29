@@ -15,8 +15,16 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk VycodeStudio.apk
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+      - run: gradle assembleRelease --no-daemon
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      - run: cp app/build/outputs/apk/release/app-release.apk VycodeStudio.apk
       - run: |
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           gh release create "v$V-build.${{ github.run_number }}" VycodeStudio.apk --title "Vycode $V" --notes "APK Vycode $V" --latest

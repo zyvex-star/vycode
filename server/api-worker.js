@@ -156,6 +156,45 @@ $("in").onclick = load;
 $("add").onclick = async () => { await call("/admin/announce", { title: $("t").value, body: $("b").value }); $("t").value = $("b").value = ""; load(); };
 </script>`;
 
+// Kembalikan true bila sudah melewati batas
+async function limited(env, key, max, minutes) {
+  await sql(env, "delete from hits where at < now() - interval '1 day'");
+  await sql(env, "insert into hits (key) values ($1)", [key]);
+  const [{ n }] = await sql(env, "select count(*)::int as n from hits where key = $1 and at > now() - make_interval(mins => $2::int)", [key, minutes]);
+  return n > max;
+}
+
+const actions = {
+  "sign-up": ["/sign-up/email", 5, 60], "sign-in": ["/sign-in/email", 8, 15], "verify": ["/email-otp/verify-email", 8, 15],
+  "resend": ["/email-otp/send-verification-otp", 3, 15], "forgot": ["/email-otp/send-verification-otp", 3, 15], "reset": ["/email-otp/reset-password", 6, 15],
+};
+
+async function auth(request, env, name) {
+  const action = actions[name];
+  if (!action) return fail("Tidak ada", 404);
+  const [path, max, minutes] = action;
+  const d = await request.json().catch(() => ({}));
+  const email = String(d.email || "").trim().toLowerCase().slice(0, 120);
+  if (!email.includes("@")) return fail("Email tidak valid");
+  const ip = request.headers.get("CF-Connecting-IP") || "?";
+  if (await limited(env, `${name}:ip:${ip}`, max * 3, minutes) || await limited(env, `${name}:${email}`, max, minutes))
+    return fail(`Terlalu banyak percobaan. Coba lagi ${minutes} menit lagi.`, 429);
+  const origin = new URL(request.url).origin;
+  const password = String(d.password || "").slice(0, 128), otp = String(d.otp || "").slice(0, 8);
+  const body = {
+    "sign-up": { email, password, name: String(d.name || "Pengguna").slice(0, 24), callbackURL: origin },
+    "sign-in": { email, password }, "verify": { email, otp },
+    "resend": { email, type: "email-verification" }, "forgot": { email, type: "forget-password" },
+    "reset": { email, otp, password },
+  }[name];
+  const res = await fetch(env.AUTH_URL + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    return fail(e.message || "Gagal", res.status);
+  }
+  return json({ session: (res.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).join("; ") });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname: path, searchParams } = new URL(request.url);
@@ -164,7 +203,7 @@ export default {
       if (path === "/admin") return new Response(page, { headers: { "Content-Type": "text/html;charset=utf-8", "X-Frame-Options": "DENY" } });
       if (path.startsWith("/admin/")) return await admin(request, env, path);
       if (path === "/") return new Response("Vycode: email terverifikasi. Kembali ke aplikasi lalu ketuk Masuk.", { headers: { "Content-Type": "text/plain;charset=utf-8" } });
-      if (path === "/config") return json({ auth: env.AUTH_URL });
+      if (path.startsWith("/auth/") && post) return await auth(request, env, path.slice(6));
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
       if (path === "/rewards" && !post) return json(await sql(env, "select id, badge, level from rewards order by level, id"));
       if (path === "/chat" && !post) return json((await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v, p.title, ${clubOf("p")} from messages m

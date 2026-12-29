@@ -123,6 +123,8 @@ object Shell {
                     PATHS, "/usr/bin/script", "-qfc", "stty cols $cols rows $rows; tty > /tmp/tty; exec /bin/sh -i", "/dev/null"))
                 proc = p
                 main.post { running = true; busy = false }
+                val keep = android.content.Intent(ctx, TerminalService::class.java)
+                runCatching { if (android.os.Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(keep) else ctx.startService(keep) }
                 print("Vycode Terminal siap. Ketik help.\n")
                 val input = p.inputStream
                 val buf = ByteArray(4096)
@@ -135,7 +137,7 @@ object Shell {
             } catch (e: Exception) {
                 print("Error: ${e.message}\n")
             } finally {
-                main.post { running = false; busy = false }
+                main.post { running = false; busy = false; ctx.stopService(android.content.Intent(ctx, TerminalService::class.java)) }
             }
         }
     }

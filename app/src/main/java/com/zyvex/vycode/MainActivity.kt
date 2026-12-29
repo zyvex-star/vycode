@@ -107,6 +107,7 @@ fun App() {
     remember { Options.load(ctx) }
     val view = androidx.compose.ui.platform.LocalView.current
     SideEffect { view.keepScreenOn = Options.awake }
+    LaunchedEffect(Unit) { runCatching { scheduleChecks(ctx.applicationContext) } }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
@@ -401,6 +402,9 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
             if (dir == base) T(if (inHp) base.name else "Proyek Saya", bold = true, m = Modifier.padding(16.dp, 4.dp))
             else T("‹  ${dir.name}", bold = true, m = Modifier.tap { go(dir.parentFile!!) }.padding(16.dp, 4.dp))
             if (inHp) T("Ganti folder", 13, Orange, m = Modifier.tap { pick.launch(null) }.padding(16.dp, 6.dp))
+            var searching by remember { mutableStateOf(false) }
+            T("Cari di proyek", 13, Orange, m = Modifier.tap { searching = true }.padding(16.dp, 6.dp))
+            if (searching) ProjectSearch(dir, open) { searching = false }
             FileTools(target, menu, { menu = null }, { doomed = it }, removed) { version++ }
             if (files.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), singleLine = true,
                 textStyle = TextStyle(color = Fg), placeholder = { T("Cari file atau folder", color = Muted) })

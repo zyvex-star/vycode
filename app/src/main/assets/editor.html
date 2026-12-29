@@ -28,10 +28,10 @@ ed.on('change',function(d){
   }
   App.change(ed.getValue())
 });
-['Tab','↶','↷','!','<','>','/','{','}','(',')','[',']',';',':','=','"',"'"].forEach(function(t){
+['Tab','↶','↷','Cari','Ganti','!','<','>','/','{','}','(',')','[',']',';',':','=','"',"'"].forEach(function(t){
   var b=document.createElement('b');b.textContent=t
   b.onpointerdown=function(e){e.preventDefault()}
-  b.onclick=function(){if(t=='Tab')ed.execCommand('indent');else if(t=='↶')ed.undo();else if(t=='↷')ed.redo();else ed.insert(t);ed.focus()}
+  b.onclick=function(){if(t=='Tab')ed.execCommand('indent');else if(t=='↶')ed.undo();else if(t=='↷')ed.redo();else if(t=='Cari'||t=='Ganti'){ed.execCommand(t=='Cari'?'find':'replace');return}else ed.insert(t);ed.focus()}
   k.appendChild(b)
 })
 window.onresize=function(){ed.resize(true)};setTimeout(window.onresize,100)

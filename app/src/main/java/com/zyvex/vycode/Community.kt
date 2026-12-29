@@ -79,19 +79,14 @@ internal object Api {
 
     fun call(c: Context, path: String, body: JSONObject? = null) = open(server() + path, body, mapOf("X-Session" to Secure.get(c, "session"))).first
 
-    // Verifikasi email lewat kode OTP
-    fun otp(path: String, body: JSONObject) {
-        val auth = JSONObject(open(server() + "/config", null, emptyMap()).first).getString("auth")
-        open("$auth/email-otp/$path", body, mapOf("Origin" to server()))
+    // Semua urusan akun lewat Worker supaya bisa dibatasi
+    fun auth(c: Context, action: String, body: JSONObject) {
+        val session = JSONObject(open(server() + "/auth/$action", body, emptyMap()).first).optString("session")
+        if (action == "sign-in") Secure.put(c, "session", session)
     }
 
-    fun sign(c: Context, email: String, password: String, name: String?) {
-        val auth = JSONObject(open(server() + "/config", null, emptyMap()).first).getString("auth")
-        val body = JSONObject().put("email", email).put("password", password)
-        if (name != null) body.put("name", name).put("callbackURL", server())
-        val cookies = open(auth + if (name != null) "/sign-up/email" else "/sign-in/email", body, mapOf("Origin" to server())).second
-        Secure.put(c, "session", cookies.joinToString("; ") { it.substringBefore(';') })
-    }
+    fun sign(c: Context, email: String, password: String, name: String?) =
+        auth(c, if (name != null) "sign-up" else "sign-in", JSONObject().put("email", email).put("password", password).put("name", name ?: ""))
 }
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -208,6 +203,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
     var show by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
+    var reset by remember { mutableIntStateOf(0) } // 0 tidak, 1 minta kode, 2 password baru
     var code by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<JSONObject>()) }
     var blocked by remember { mutableStateOf(prefs.getStringSet("blocked", emptySet())!!.toSet()) }
@@ -236,7 +232,25 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
     viewing?.let { UserProfile(it) { viewing = null } }
     Screen(club?.optString("name") ?: "Diskusi", close) {
         if (status.isNotEmpty()) T(status, 12, Color(0xFFFF6B6B))
-        if (login && !logged && verifying) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (login && !logged && reset > 0) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(20.dp))
+            Logo(72)
+            T("Lupa password", 26, bold = true)
+            T(if (reset == 1) "Kode akan dikirim ke emailmu" else "Masukkan kode dari email dan password baru", 13, Muted, center = true)
+            Input(email, "Email") { email = it.trim() }
+            if (reset == 2) {
+                Input(code, "Kode 6 digit") { code = it.filter(Char::isDigit).take(6) }
+                Input(password, "Password baru (min. 8 karakter)", secret = true) { password = it }
+            }
+            Pill(if (reset == 1) "Kirim kode" else "Simpan password", Modifier.fillMaxWidth()) {
+                if (reset == 1) work({ Api.auth(ctx, "forgot", JSONObject().put("email", email)) }) { code = ""; password = ""; reset = 2 }
+                else if (code.length != 6 || password.length < 8) toast("Lengkapi isian dulu")
+                else work({ Api.auth(ctx, "reset", JSONObject().put("email", email).put("otp", code).put("password", password)) }) {
+                    reset = 0; password = ""; code = ""; register = false; toast("Password diganti, silakan masuk")
+                }
+            }
+            T("Kembali", 13, Muted, m = Modifier.tap { reset = 0 }.padding(8.dp))
+        } else if (login && !logged && verifying) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
             Logo(72)
             T("Cek emailmu", 26, bold = true, m = Modifier.padding(top = 14.dp))
@@ -252,7 +266,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
                     scope.launch {
                         val e = withContext(Dispatchers.IO) {
                             runCatching {
-                                Api.otp("verify-email", JSONObject().put("email", email).put("otp", code))
+                                Api.auth(ctx, "verify", JSONObject().put("email", email).put("otp", code))
                                 Api.sign(ctx, email, password, null)
                             }.exceptionOrNull()
                         }
@@ -263,7 +277,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
                 }
             }
             T("Kirim ulang kode", 15, Orange, m = Modifier.tap {
-                work({ Api.otp("send-verification-otp", JSONObject().put("email", email).put("type", "email-verification")) }) { toast("Kode baru dikirim") }
+                work({ Api.auth(ctx, "resend", JSONObject().put("email", email)) }) { toast("Kode baru dikirim") }
             }.padding(16.dp))
             T("Kembali", 13, Muted, m = Modifier.tap { verifying = false; register = false }.padding(8.dp))
         } else if (login && !logged) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -308,7 +322,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
                         // Akun yang belum terverifikasi juga diarahkan ke layar kode
                         if (e != null && !signingUp && e.message?.contains("verif", true) == true) {
                             verifying = true
-                            work({ Api.otp("send-verification-otp", JSONObject().put("email", email).put("type", "email-verification")) }) {}
+                            work({ Api.auth(ctx, "resend", JSONObject().put("email", email)) }) {}
                         }
                         else if (e != null) toast(e.message ?: "Gagal")
                         else if (signingUp) { code = ""; verifying = true }
@@ -316,6 +330,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
                     }
                 }
             }
+            if (!register) T("Lupa password?", 14, Orange, m = Modifier.tap { reset = 1; password = "" }.padding(8.dp))
             T("Nanti saja", 15, Orange, m = Modifier.tap { login = false }.padding(16.dp))
         } else {
             val scroll = rememberScrollState()
@@ -690,6 +705,8 @@ fun Warnings() {
     var warning by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
+            val prefs = ctx.getSharedPreferences("vycode", 0)
+            prefs.getString("pendingWarning", null)?.let { warning = it; prefs.edit().remove("pendingWarning").apply() }
             if (warning.isEmpty() && Secure.get(ctx, "session").isNotEmpty()) {
                 val list = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/notices", JSONObject())) }.getOrNull() }
                 if (list != null && list.length() > 0) warning = (0 until list.length()).joinToString("\n\n") { list.getString(it) }
