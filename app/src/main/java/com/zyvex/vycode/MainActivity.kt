@@ -112,7 +112,7 @@ fun App() {
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
         1 -> Welcome { prefs.edit().putBoolean("welcome", true).apply(); screen = 4 }
-        else -> { Main(); Notice(); Birthday(); Warnings() }
+        else -> { Main(); Notice(); Birthday(); Warnings(); RestReminder() }
     }
 }
 
@@ -393,6 +393,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f)); CommunityButtons() }
+            Clock()
             Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
                 Pill("Proyek Saya", Modifier.weight(1f), !inHp) { go(root) }
                 Pill("Folder HP", Modifier.weight(1f), inHp) {

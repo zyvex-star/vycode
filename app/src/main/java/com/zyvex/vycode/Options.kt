@@ -127,6 +127,7 @@ fun MoreSettings() {
     Section("Umum") {
     var notify by remember { mutableStateOf(ctx.getSharedPreferences("vycode", 0).getBoolean("notify", true)) }
     Toggle("Notifikasi Latar Belakang", notify) { notify = !notify; ctx.getSharedPreferences("vycode", 0).edit().putBoolean("notify", notify).apply() }
+    RestSettings()
     Toggle("Layar Tetap Menyala", Options.awake) { Options.awake = !Options.awake; save() }
     Toggle("Tampilkan File Tersembunyi", Options.hidden) { Options.hidden = !Options.hidden; save() }
     Setting("Cek Pembaruan", "Buka") {
