@@ -1,6 +1,13 @@
 package com.zyvex.vycode
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntOffset
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -130,21 +137,45 @@ private fun Line() = Box(Modifier.padding(start = 48.dp).fillMaxWidth().height(1
 fun CommunityButtons() {
     val ctx = LocalContext.current.applicationContext
     val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
+    val scope = rememberCoroutineScope()
     var news by remember { mutableStateOf(listOf<JSONObject>()) }
     var seen by remember { mutableLongStateOf(prefs.getLong("seenNews", 0)) }
     var bell by remember { mutableStateOf(false) }
     var chat by remember { mutableStateOf(false) }
+    var banner by remember { mutableStateOf<JSONObject?>(null) }
+    var bellAt by remember { mutableStateOf(IntOffset.Zero) }
+    val bounce = remember { Animatable(1f) }
     LaunchedEffect(bell) {
-        news = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/announcements")).objects() }.getOrDefault(news) }
+        while (true) {
+            news = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/announcements")).objects() }.getOrDefault(news) }
+            // Pengumuman baru yang belum pernah diterbangkan
+            val newest = news.maxByOrNull { it.optLong("id") }
+            if (!bell && banner == null && newest != null && newest.optLong("id") > maxOf(seen, prefs.getLong("flownNews", 0))) banner = newest
+            delay(30000)
+        }
     }
-    val latest = news.maxOfOrNull { it.optLong("id") } ?: 0
+    banner?.let { item ->
+        NewsBanner(item, bellAt) {
+            prefs.edit().putLong("flownNews", item.optLong("id")).apply()
+            banner = null
+            scope.launch {
+                bounce.animateTo(1.6f, tween(120))
+                bounce.animateTo(1f, spring(dampingRatio = .3f, stiffness = 500f))
+            }
+        }
+    }
+    // Titik merah menyala setelah banner mendarat di lonceng
+    val latest = news.filter { it.optLong("id") != banner?.optLong("id") }.maxOfOrNull { it.optLong("id") } ?: 0
     var profile by remember { mutableStateOf(false) }
     var clubs by remember { mutableStateOf(false) }
     Ic(Icons.Outlined.Groups, m = Modifier.padding(end = 18.dp).tap { clubs = true })
     Ic(Icons.Outlined.AccountCircle, m = Modifier.padding(end = 18.dp).tap { profile = true })
     if (profile) Profile({ profile = false; chat = true }) { profile = false }
     Ic(Icons.Outlined.Forum, m = Modifier.padding(end = 18.dp).tap { chat = true })
-    Box(Modifier.tap { bell = true; seen = latest; prefs.edit().putLong("seenNews", latest).apply() }) {
+    Box(Modifier.onGloballyPositioned {
+        val p = it.positionInWindow()
+        bellAt = IntOffset((p.x + it.size.width / 2).toInt(), (p.y + it.size.height / 2).toInt())
+    }.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }.tap { banner = null; bell = true; seen = latest; prefs.edit().putLong("seenNews", latest).apply() }) {
         Ic(Icons.Outlined.Notifications)
         if (latest > seen) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(Color(0xFFFF453A)))
     }
