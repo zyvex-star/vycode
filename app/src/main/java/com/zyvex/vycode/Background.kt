@@ -16,7 +16,11 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 private fun builder(c: Context, channel: String, label: String, importance: Int): Notification.Builder {
-    if (Build.VERSION.SDK_INT < 26) return @Suppress("DEPRECATION") Notification.Builder(c)
+    if (Build.VERSION.SDK_INT < 26) {
+        @Suppress("DEPRECATION")
+        val old = Notification.Builder(c)
+        return old
+    }
     c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(channel, label, importance))
     return Notification.Builder(c, channel)
 }
