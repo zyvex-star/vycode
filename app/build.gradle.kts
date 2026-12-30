@@ -10,7 +10,7 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
     namespace = "com.zyvex.vycode"
     compileSdk = 35
-    defaultConfig { applicationId = "com.zyvex.vycode.studio"; minSdk = 24; targetSdk = 28; versionCode = 48; versionName = "1.22.0" }
+    defaultConfig { applicationId = "com.zyvex.vycode.studio"; minSdk = 24; targetSdk = 28; versionCode = 49; versionName = "1.23.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

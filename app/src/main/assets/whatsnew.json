@@ -1,8 +1,9 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "7 event musiman dengan animasi dan ikon khusus",
-    "Badge Perayaan"
+    "Centang pada tag klub terverifikasi"
   ],
-  "perbaiki": []
+  "perbaiki": [
+    "Halaman profil dirapikan bergaya iOS"
+  ]
 }

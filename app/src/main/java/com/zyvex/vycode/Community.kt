@@ -418,69 +418,68 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 Pill("Masuk atau daftar", Modifier.fillMaxWidth(), onClick = login)
             } else if (u == null) T(status, color = Muted, m = Modifier.padding(24.dp))
             else {
-                Avatar(u, u.optString("id"), 96, Modifier.padding(top = 16.dp).tap { photo.launch("image/*") })
+                Avatar(u, u.optString("id"), 96, Modifier.padding(top = 8.dp).tap { photo.launch("image/*") })
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(22.dp)) {
                     T("Ganti foto", 13, Orange, m = Modifier.tap { photo.launch("image/*") })
                     if (u.optInt("avatar_v") > 0) T("Hapus foto", 13, Muted, m = Modifier.tap { work("/avatar", JSONObject().put("image", "")) { version++ } })
                 }
-                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(u.optString("name"), 22, bold = true)
-                    if (u.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
-                    NameBadge(u)
-                }
+                ProfileName(u)
                 T(u.optString("email"), 13, Muted)
+                LinkRow(links(u))
                 Stats(u)
                 Badges(u)
-                LinkRow(links(u))
-                Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
-                val owned = u.optJSONArray("badges")
-                val choices = listOf("Tidak ada") + (0 until (owned?.length() ?: 0)).map { owned!!.getString(it) }.filter { it != "Terverifikasi" && it != "Limited Edition" }
-                Box(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(14.dp))) {
-                    Dropdown("Badge di samping nama", choices, choices.indexOf(u.optString("title")).coerceAtLeast(0)) { i ->
+                Card("Tentang") {
+                    FormRow("Nama", name, "Nama tampilan") { name = it.take(24) }
+                    FormRow("Status", mood, "Lagi ngoding 🚀") { mood = it.take(60) }
+                    FormRow("Bio", bio, "Tulis apa saja", 6) { bio = it.take(300) }
+                    CardButton("Simpan profil") {
+                        work("/profile", JSONObject().put("name", name).put("bio", bio).put("status", mood)) { toast("Tersimpan"); version++ }
+                    }
+                }
+                Card("Di samping nama") {
+                    val owned = u.optJSONArray("badges")
+                    val choices = listOf("Tidak ada") + (0 until (owned?.length() ?: 0)).map { owned!!.getString(it) }.filter { it != "Terverifikasi" && it != "Limited Edition" }
+                    Dropdown("Badge", choices, choices.indexOf(u.optString("title")).coerceAtLeast(0)) { i ->
                         work("/title", JSONObject().put("title", if (i == 0) "" else choices[i])) { version++ }
                     }
-                }
-                val mine = u.optJSONArray("clubs")?.objects().orEmpty()
-                if (mine.isNotEmpty()) Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp))) {
-                    val options = listOf("Otomatis", "Sembunyikan") + mine.map { it.optString("name") }
-                    val chosen = if (u.isNull("club_tag")) 0 else if (u.optLong("club_tag") == 0L) 1 else (mine.indexOfFirst { it.optLong("id") == u.optLong("club_tag") } + 2).let { if (it < 2) 0 else it }
-                    Dropdown("Tag klub di nama", options, chosen) { i ->
-                        val value: Any = when (i) { 0 -> JSONObject.NULL; 1 -> 0; else -> mine[i - 2].optLong("id") }
-                        work("/clubtag", JSONObject().put("club", value)) { version++ }
+                    val mine = u.optJSONArray("clubs")?.objects().orEmpty()
+                    if (mine.isNotEmpty()) {
+                        val options = listOf("Otomatis", "Sembunyikan") + mine.map { it.optString("name") }
+                        val chosen = if (u.isNull("club_tag")) 0 else if (u.optLong("club_tag") == 0L) 1 else (mine.indexOfFirst { it.optLong("id") == u.optLong("club_tag") } + 2).let { if (it < 2) 0 else it }
+                        Dropdown("Tag klub", options, chosen) { i ->
+                            val value: Any = when (i) { 0 -> JSONObject.NULL; 1 -> 0; else -> mine[i - 2].optLong("id") }
+                            work("/clubtag", JSONObject().put("club", value)) { version++ }
+                        }
                     }
-                }
-                Input(mood, "Status, contoh: lagi ngoding 🚀", Modifier.fillMaxWidth().padding(top = 8.dp)) { mood = it.take(60) }
-                Input(bio, "Bio: tulis apa saja tentang kamu", Modifier.fillMaxWidth().padding(top = 8.dp), lines = 6) { bio = it.take(300) }
-                Pill("Simpan profil", Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    work("/profile", JSONObject().put("name", name).put("bio", bio).put("status", mood)) { toast("Tersimpan"); version++ }
                 }
                 val mineLinks = links(u)
                 val max = if (u.optBoolean("verified")) 200 else 50
                 fun saveLinks(list: List<String>, done: () -> Unit) =
                     work("/links", JSONObject().put("links", JSONArray(list))) { done(); version++ }
-                Section("Tautan ${mineLinks.size}/$max") {
+                Card("Tautan ${mineLinks.size}/$max") {
                     mineLinks.forEachIndexed { i, url ->
-                        Row(Modifier.fillMaxWidth().background(Panel).padding(12.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LinkLogo(url, 32)
-                            T(url.removePrefix("https://"), 12, Muted, m = Modifier.weight(1f).padding(horizontal = 10.dp))
-                            T("✕", 16, Color(0xFFFF6B6B), m = Modifier.tap { saveLinks(mineLinks.filterIndexed { n, _ -> n != i }) {} }.padding(8.dp))
+                        Row(Modifier.fillMaxWidth().background(Panel).padding(14.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LinkLogo(url, 30)
+                            T(url.removePrefix("https://").take(34), 13, m = Modifier.weight(1f).padding(horizontal = 10.dp))
+                            T("✕", 16, Color(0xFFFF453A), m = Modifier.tap { saveLinks(mineLinks.filterIndexed { n, _ -> n != i }) {} }.padding(8.dp))
                         }
                     }
-                    Column(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
-                        Input(link, "https://github.com/namamu") { link = it.trim().take(200) }
-                        Pill("Tambah tautan", Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                            val url = if ("://" in link) link else "https://$link"
-                            if (link.isEmpty()) toast("Isi tautannya dulu")
-                            else if (mineLinks.size >= max) toast("Batas tautan sudah penuh")
-                            else saveLinks(mineLinks + url) { link = "" }
-                        }
+                    FormRow("Baru", link, "github.com/namamu") { link = it.trim().take(200) }
+                    CardButton("Tambah tautan") {
+                        val url = if ("://" in link) link else "https://$link"
+                        if (link.isEmpty()) toast("Isi tautannya dulu")
+                        else if (mineLinks.size >= max) toast("Batas tautan sudah penuh")
+                        else saveLinks(mineLinks + url) { link = "" }
                     }
                 }
-                if (u.optBoolean("owner")) Pill("Admin Panel", Modifier.fillMaxWidth().padding(top = 10.dp), false) { admin = true }
-                T("Keluar", 15, Orange, m = Modifier.tap { Secure.put(ctx, "session", ""); close() }.padding(16.dp))
-                T(if (sure) "Ketuk lagi untuk hapus akun" else "Hapus akun", 13, Color(0xFFFF6B6B), m = Modifier.tap {
-                    if (!sure) sure = true else work("/account/delete", JSONObject()) { Secure.put(ctx, "session", ""); toast("Akun dihapus"); close() }
-                }.padding(8.dp))
+                Card("Akun") {
+                    if (u.optBoolean("owner")) CardButton("Admin Panel") { admin = true }
+                    CardButton("Keluar") { Secure.put(ctx, "session", ""); close() }
+                    CardButton(if (sure) "Ketuk lagi untuk hapus akun" else "Hapus akun", Color(0xFFFF453A)) {
+                        if (!sure) sure = true else work("/account/delete", JSONObject()) { Secure.put(ctx, "session", ""); toast("Akun dihapus"); close() }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -619,26 +618,58 @@ private fun Admin(close: () -> Unit) {
     }
 }
 
+// Kartu berkelompok selebar layar, ala Pengaturan iPhone
 @Composable
-private fun Stats(u: JSONObject) = Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.SpaceEvenly) {
-    listOf("messages" to "Pesan", "followers" to "Pengikut", "following" to "Mengikuti").forEach { (field, label) ->
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { T("${u.optInt(field)}", 18, bold = true); T(label, 12, Muted) }
-    }
+private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
+    T(title.uppercase(), 12, Muted, m = Modifier.fillMaxWidth().padding(start = 16.dp, top = 20.dp, bottom = 6.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muted.copy(alpha = .25f)), Arrangement.spacedBy(1.dp), content = content)
 }
 
 @Composable
+private fun CardButton(label: String, color: Color = Orange, onClick: () -> Unit) =
+    Box(Modifier.fillMaxWidth().background(Panel).tap(onClick).padding(14.dp), Alignment.Center) { T(label, 16, color) }
+
+@Composable
+private fun FormRow(label: String, value: String, hint: String, lines: Int = 1, change: (String) -> Unit) =
+    Row(Modifier.fillMaxWidth().background(Panel).padding(16.dp, 13.dp)) {
+        T(label, 15, m = Modifier.width(64.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) T(hint, 15, Muted)
+            BasicTextField(value, change, Modifier.fillMaxWidth(), singleLine = lines == 1, maxLines = lines,
+                textStyle = TextStyle(color = Fg, fontSize = 15.sp, lineHeight = 22.sp), cursorBrush = SolidColor(Orange))
+        }
+    }
+
+@Composable
+private fun ProfileName(u: JSONObject) {
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(u.optString("name"), 24, bold = true)
+        if (u.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
+    }
+    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { NameBadge(u) }
+}
+
+@Composable
+private fun Stats(u: JSONObject) =
+    Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(vertical = 12.dp)) {
+        listOf("messages" to "Pesan", "followers" to "Pengikut", "following" to "Mengikuti").forEach { (field, label) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { T("${u.optInt(field)}", 19, bold = true); T(label, 12, Muted) }
+        }
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun Badges(u: JSONObject) {
     val list = u.optJSONArray("badges") ?: return
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (0 until list.length()).map { list.getString(it) }.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { badge ->
-                    val (icon, color) = badgeStyle[badge] ?: (Icons.Outlined.Star to 0xFFFFCC33)
-                    Row(Modifier.clip(CircleShape).background(Color(color).copy(alpha = .16f)).padding(10.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Ic(icon, Color(color), 14)
-                        T(badge, 12, Color(color), true, Modifier.padding(horizontal = 4.dp))
-                        Ic(Icons.Outlined.CheckCircle, Color(color), 12)
-                    }
+    if (list.length() == 0) return
+    Card("Badge") {
+        FlowRow(Modifier.fillMaxWidth().background(Panel).padding(12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until list.length()) {
+                val badge = list.getString(i)
+                val (icon, color) = badgeStyle[badge] ?: (Icons.Outlined.Star to 0xFFFFCC33)
+                Row(Modifier.clip(CircleShape).background(Color(color).copy(alpha = .16f)).padding(10.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(icon, Color(color), 14)
+                    T(badge, 12, Color(color), true, Modifier.padding(start = 5.dp))
                 }
             }
         }
@@ -668,16 +699,12 @@ internal fun UserProfile(id: String, close: () -> Unit) {
         val p = u
         if (p == null) T("Memuat...", color = Muted)
         else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(p, p.optString("id"), 96, Modifier.padding(top = 16.dp))
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(p.optString("name"), 22, bold = true)
-                if (p.optBoolean("verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 20, Modifier.padding(start = 6.dp))
-                NameBadge(p)
-            }
+            Avatar(p, p.optString("id"), 96, Modifier.padding(top = 8.dp))
+            ProfileName(p)
             if (p.optString("status").isNotEmpty()) T(p.optString("status"), 13, Muted, center = true)
-            if (p.optString("bio").isNotEmpty()) T(p.optString("bio"), 14, center = true)
             LinkRow(links(p))
             Stats(p)
+            if (p.optString("bio").isNotEmpty()) Card("Bio") { T(p.optString("bio"), 14, m = Modifier.fillMaxWidth().background(Panel).padding(16.dp)) }
             Badges(p)
             if (!p.optBoolean("self")) {
                 Pill(if (p.optBoolean("followed")) "Berhenti mengikuti" else "Ikuti", Modifier.fillMaxWidth().padding(top = 18.dp), !p.optBoolean("followed")) {
@@ -755,7 +782,10 @@ internal fun NameBadge(u: JSONObject) {
     }
     badgeStyle[u.optString("title")]?.let { (icon, color) -> Ic(icon, Color(color), 16, Modifier.padding(start = 4.dp)) }
     val club = u.optString("club")
-    if (club.isNotEmpty()) T(club, 10, Orange, true, Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(Orange.copy(alpha = .16f)).padding(6.dp, 1.dp))
+    if (club.isNotEmpty()) Row(Modifier.padding(start = 5.dp).clip(RoundedCornerShape(6.dp)).background(Orange.copy(alpha = .16f)).padding(6.dp, 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(club, 10, Orange, true)
+        if (u.optBoolean("club_verified")) Ic(Icons.Outlined.Verified, Color(0xFF3B9EFF), 12, Modifier.padding(start = 3.dp))
+    }
 }
 
 // Segmented control ala iOS
