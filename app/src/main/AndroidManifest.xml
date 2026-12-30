@@ -7,11 +7,55 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <application android:allowBackup="false" android:usesCleartextTraffic="true" android:label="Vycode" android:icon="@drawable/ic_v" android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+    </activity>
+    <activity-alias android:name=".IconNormal" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v" android:label="Vycode" android:enabled="true" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
-    </activity>
+    </activity-alias>
+    <activity-alias android:name=".IconNatal" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_natal" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconTahunBaru" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_tahunbaru" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconRamadan" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_ramadan" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconLebaran" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_lebaran" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconMerdeka" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_merdeka" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconImlek" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_imlek" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".IconUltah" android:targetActivity=".MainActivity" android:icon="@drawable/ic_v_ultah" android:label="Vycode" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
     <receiver android:name=".BirthdayReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>

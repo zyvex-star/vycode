@@ -16,7 +16,7 @@ async function sql(env, query, params = []) {
 // Saringan kata kasar
 const rude = /\b(anjing|anjg|bangsat|bajingan|kontol|memek|ngentot|goblok|tolol|jancok|asu|fuck|bitch|idiot)\b/;
 const toxic = (t) => rude.test(t.toLowerCase().replace(/[013457]/g, (c) => ({ 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t" })[c]).replace(/(.)\1+/g, "$1"));
-const MANUAL = ["Moderator", "Kontributor", "Penguji", "Donatur"];
+const MANUAL = ["Moderator", "Kontributor", "Penguji", "Donatur", "Perayaan"];
 
 // Klub yang tampil di samping nama: pilihan pengguna, atau otomatis (klub miliknya dulu). 0 = sembunyikan
 const clubOf = (p) => `(select k.name from members m join clubs k on k.id = m.club_id where m.user_id = ${p}.id and not k.banned
@@ -28,13 +28,16 @@ const tag = (name) => {
   return (words.length > 1 ? words.map((x) => [...x][0]).join("") : [...(words[0] || "")].join("")).slice(0, 4).toUpperCase();
 };
 
+// Badge khusus pemilik aplikasi, dicocokkan dengan email di server
+const isOwner = (p, env) => `exists(select 1 from neon_auth."user" u where u.id::text = ${p}.id and lower(u.email) = lower('${String(env.OWNER_EMAIL).replace(/'/g, "''")}')) as limited`;
+
 async function profile(env, id) {
-  const [p] = await sql(env, `select id, name, bio, status, link, links, title, club_tag, avatar_v, verified, ${clubOf("profiles")}, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
+  const [p] = await sql(env, `select id, name, bio, status, link, links, title, club_tag, avatar_v, verified, ${clubOf("profiles")}, ${isOwner("profiles", env)}, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
     (select count(*)::int from messages where user_id = $1) as messages,
     (select count(*)::int from follows where target = $1) as followers,
     (select count(*)::int from follows where follower = $1) as following from profiles where id = $1 and not banned`, [id]);
   if (!p) return null;
-  const badges = [...(p.verified ? ["Terverifikasi"] : []), ...(p.badges || []), p.old ? "Anggota Lama" : "Pendatang Baru"];
+  const badges = [...(p.limited ? ["Limited Edition"] : []), ...(p.verified ? ["Terverifikasi"] : []), ...(p.badges || []), p.old ? "Anggota Lama" : "Pendatang Baru"];
   if (p.messages >= 50) badges.push("Aktif Ngobrol");
   if (p.messages >= 500) badges.push("Legenda");
   if (p.followers >= 10) badges.push("Populer");
@@ -114,6 +117,10 @@ async function admin(request, env, path) {
     const level = Math.floor(Number(d.level)) || 0;
     if (level < 0 || level > 100) return fail("Level 1-100");
     await sql(env, "update clubs set level_override = nullif($2::int, 0) where id = $1", [d.id, level]);
+  }
+  else if (path === "/admin/event") {
+    const event = ["natal", "tahunbaru", "ramadan", "idulfitri", "merdeka", "imlek", "ultah"].includes(d.event) ? d.event : "";
+    await sql(env, "insert into settings (key, value) values ('event', $1) on conflict (key) do update set value = excluded.value", [event]);
   }
   else if (path === "/admin/ticket/done") await sql(env, "update tickets set done = true where id = $1", [d.id]);
   else if (path === "/admin/warn") {
@@ -205,8 +212,12 @@ export default {
       if (path === "/") return new Response("Vycode: email terverifikasi. Kembali ke aplikasi lalu ketuk Masuk.", { headers: { "Content-Type": "text/plain;charset=utf-8" } });
       if (path.startsWith("/auth/") && post) return await auth(request, env, path.slice(6));
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
+      if (path === "/event" && !post) {
+        const [s] = await sql(env, "select value from settings where key = 'event'");
+        return json({ event: s?.value || "" });
+      }
       if (path === "/rewards" && !post) return json(await sql(env, "select id, badge, level from rewards order by level, id"));
-      if (path === "/chat" && !post) return json((await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v, p.title, ${clubOf("p")} from messages m
+      if (path === "/chat" && !post) return json((await sql(env, `select m.id, m.body, m.user_id, p.name, p.verified, p.avatar_v, p.title, ${clubOf("p")}, ${isOwner("p", env)} from messages m
         join profiles p on p.id = m.user_id where not p.banned and m.club_id is not distinct from $1::bigint and not exists (select 1 from clubs k where k.id = m.club_id and k.banned) order by m.id desc limit 100`,
         [Number(searchParams.get("club")) || null])).map((m) => ({ ...m, club: tag(m.club) })));
       if (path === "/clubs" && !post) {
@@ -246,7 +257,7 @@ export default {
         if (!a?.avatar) return fail("Tidak ada", 404);
         return new Response(Uint8Array.from(atob(a.avatar), (c) => c.charCodeAt(0)), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
       }
-      if (path === "/clubs/members" && !post) return json((await sql(env, `select p.id, p.name, p.verified, p.title, p.avatar_v, ${clubOf("p")}, (k.owner = p.id) as leader
+      if (path === "/clubs/members" && !post) return json((await sql(env, `select p.id, p.name, p.verified, p.title, p.avatar_v, ${clubOf("p")}, ${isOwner("p", env)}, (k.owner = p.id) as leader
         from members m join profiles p on p.id = m.user_id join clubs k on k.id = m.club_id
         where m.club_id = $1 and not p.banned and not k.banned order by leader desc, p.name limit 200`, [Number(searchParams.get("id")) || 0])).map((m) => ({ ...m, club: tag(m.club) })));
       if (!post) return fail("Tidak ada", 404);

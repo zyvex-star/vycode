@@ -64,7 +64,7 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
-val Orange get() = Color(Options.color)
+val Orange get() = Color(Event.theme?.color ?: Options.color)
 val Bg get() = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
 val Panel get() = if (dark) Color(0xFF1C1C1E) else Color.White
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
@@ -94,9 +94,14 @@ fun Pill(label: String, m: Modifier, filled: Boolean = true, onClick: () -> Unit
 fun Logo(size: Int) = Image(painterResource(R.drawable.ic_v), null, Modifier.size(size.dp).clip(RoundedCornerShape(22)))
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        Event.applyIcon(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) { App() } }
+        setContent { Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) { App(); EventLayer() } }
     }
 }
 
@@ -104,7 +109,7 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val prefs = LocalContext.current.getSharedPreferences("vycode", 0)
     val ctx = LocalContext.current
-    remember { Options.load(ctx) }
+    remember { Options.load(ctx); Event.load(ctx) }
     val view = androidx.compose.ui.platform.LocalView.current
     SideEffect { view.keepScreenOn = Options.awake }
     LaunchedEffect(Unit) { runCatching { scheduleChecks(ctx.applicationContext) } }
@@ -394,6 +399,7 @@ fun Home(root: File, dir: File, go: (File) -> Unit, open: (File) -> Unit, editor
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Logo(28); T("Vycode", 18, bold = true, m = Modifier.padding(start = 10.dp).weight(1f)); CommunityButtons() }
             Clock()
+            EventTag()
             Row(Modifier.padding(16.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
                 Pill("Proyek Saya", Modifier.weight(1f), !inHp) { go(root) }
                 Pill("Folder HP", Modifier.weight(1f), inHp) {

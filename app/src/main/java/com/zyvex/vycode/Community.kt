@@ -434,7 +434,7 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 LinkRow(links(u))
                 Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
                 val owned = u.optJSONArray("badges")
-                val choices = listOf("Tidak ada") + (0 until (owned?.length() ?: 0)).map { owned!!.getString(it) }.filter { it != "Terverifikasi" }
+                val choices = listOf("Tidak ada") + (0 until (owned?.length() ?: 0)).map { owned!!.getString(it) }.filter { it != "Terverifikasi" && it != "Limited Edition" }
                 Box(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(14.dp))) {
                     Dropdown("Badge di samping nama", choices, choices.indexOf(u.optString("title")).coerceAtLeast(0)) { i ->
                         work("/title", JSONObject().put("title", if (i == 0) "" else choices[i])) { version++ }
@@ -533,6 +533,13 @@ private fun Admin(close: () -> Unit) {
             val d = data
             if (d == null) T("Memuat...", color = Muted)
             else if (tab == 0) {
+                Section("Event") {
+                    Dropdown("Event aktif", listOf("Tidak ada") + eventThemes.map { it.label }, eventThemes.indexOfFirst { it.id == Event.name } + 1) { i ->
+                        val next = if (i == 0) "" else eventThemes[i - 1].id
+                        run("/admin/event", JSONObject().put("event", next)) { Event.save(ctx, next) }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 Input(title, "Judul") { title = it.take(80) }
                 Input(body, "Isi pengumuman") { body = it.take(1000) }
                 Pill("Kirim ke semua", Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -602,8 +609,8 @@ private fun Admin(close: () -> Unit) {
                 val checked = it.optBoolean("verified")
                 T(if (checked) "✓ Terverifikasi" else "+ Verifikasi", 13, Color(0xFF3B9EFF), m = Modifier.tap { run("/admin/verify", JSONObject().put("id", id)) }.padding(bottom = 8.dp))
                 T("Hapus foto profil", 12, Muted, m = Modifier.tap { run("/admin/avatar/remove", JSONObject().put("id", id)) }.padding(bottom = 8.dp))
-                Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(14.dp)) {
-                    listOf("Moderator", "Kontributor", "Penguji", "Donatur").forEach { badge ->
+                Row(Modifier.padding(bottom = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                    listOf("Moderator", "Kontributor", "Penguji", "Donatur", "Perayaan").forEach { badge ->
                         T((if (owned.contains("\"$badge\"")) "✓ " else "+ ") + badge, 12, if (owned.contains("\"$badge\"")) Orange else Muted, m = Modifier.tap { run("/admin/badge", JSONObject().put("id", id).put("badge", badge)) })
                     }
                 }
@@ -689,6 +696,8 @@ internal fun UserProfile(id: String, close: () -> Unit) {
 }
 
 internal val badgeStyle = mapOf(
+    "Perayaan" to (Icons.Outlined.Cake to 0xFFEC4899),
+    "Limited Edition" to (Icons.Outlined.WorkspacePremium to 0xFFFFC83D),
     "Terverifikasi" to (Icons.Outlined.Verified to 0xFF3B9EFF), "Moderator" to (Icons.Outlined.Shield to 0xFF34D17A),
     "Kontributor" to (Icons.Outlined.Code to 0xFFB07CFF), "Penguji" to (Icons.Outlined.BugReport to 0xFF2DD4BF),
     "Donatur" to (Icons.Outlined.Favorite to 0xFFFF6FB5), "Pendatang Baru" to (Icons.Outlined.Spa to 0xFF9AE66E),
@@ -740,6 +749,10 @@ fun Warnings() {
 // Badge pilihan pengguna yang tampil di samping nama
 @Composable
 internal fun NameBadge(u: JSONObject) {
+    if (u.optBoolean("limited")) Row(Modifier.padding(start = 5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFFFC83D)).padding(5.dp, 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ic(Icons.Outlined.WorkspacePremium, Color.Black, 12)
+        T("LIMITED", 9, Color.Black, true, Modifier.padding(start = 2.dp))
+    }
     badgeStyle[u.optString("title")]?.let { (icon, color) -> Ic(icon, Color(color), 16, Modifier.padding(start = 4.dp)) }
     val club = u.optString("club")
     if (club.isNotEmpty()) T(club, 10, Orange, true, Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(Orange.copy(alpha = .16f)).padding(6.dp, 1.dp))
