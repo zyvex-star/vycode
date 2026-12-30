@@ -29,7 +29,7 @@ const tag = (name) => {
 };
 
 async function profile(env, id) {
-  const [p] = await sql(env, `select id, name, bio, status, link, title, club_tag, avatar_v, verified, ${clubOf("profiles")}, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
+  const [p] = await sql(env, `select id, name, bio, status, link, links, title, club_tag, avatar_v, verified, ${clubOf("profiles")}, array_to_json(badges) as badges, created_at < now() - interval '30 days' as old,
     (select count(*)::int from messages where user_id = $1) as messages,
     (select count(*)::int from follows where target = $1) as followers,
     (select count(*)::int from follows where follower = $1) as following from profiles where id = $1 and not banned`, [id]);
@@ -38,7 +38,7 @@ async function profile(env, id) {
   if (p.messages >= 50) badges.push("Aktif Ngobrol");
   if (p.messages >= 500) badges.push("Legenda");
   if (p.followers >= 10) badges.push("Populer");
-  return { ...p, badges, club: tag(p.club) };
+  return { ...p, badges, club: tag(p.club), links: (p.links || "").split("\n").filter(Boolean) };
 }
 
 async function warn(env, id, text) {
@@ -253,7 +253,7 @@ export default {
       const me = await user(request, env);
       if (!me) return fail("Masuk dulu dan verifikasi email", 401);
       if (me.banned) return fail("Akun diblokir", 403);
-      if (Number(request.headers.get("Content-Length")) > (path.endsWith("/avatar") ? 90000 : 4000)) return fail("Terlalu besar", 413);
+      if (Number(request.headers.get("Content-Length")) > (path.endsWith("/avatar") ? 90000 : path === "/links" ? 45000 : 4000)) return fail("Terlalu besar", 413);
       const d = await request.json().catch(() => ({}));
       if (path === "/chat") {
         const body = String(d.text || "").trim().slice(0, 500);
@@ -324,6 +324,15 @@ export default {
       }
       if (path === "/clubs/delete") {
         await sql(env, "delete from clubs where id = $1 and (owner = $2 or $3::boolean)", [d.id, me.id, me.owner]);
+        return json({ ok: true });
+      }
+      if (path === "/links") {
+        // Terverifikasi boleh lebih dari 50
+        const max = me.verified ? 200 : 50;
+        const list = Array.isArray(d.links) ? d.links.map((x) => String(x).trim()) : [];
+        if (list.length > max) return fail(me.verified ? "Maksimal 200 tautan" : "Maksimal 50 tautan. Akun terverifikasi bisa lebih.");
+        if (list.some((x) => x.length > 200 || !/^https:\/\/[^\s]+\.[^\s]+$/.test(x))) return fail("Tautan harus diawali https:// dan tanpa spasi");
+        await sql(env, "update profiles set links = $2 where id = $1", [me.id, list.join("\n")]);
         return json({ ok: true });
       }
       if (path === "/clubtag") {

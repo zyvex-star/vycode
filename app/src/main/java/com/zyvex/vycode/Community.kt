@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -402,7 +401,7 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
     LaunchedEffect(version) {
         if (logged) work("/me", JSONObject()) {
             val o = JSONObject(it)
-            me = o; name = o.optString("name"); bio = o.optString("bio"); mood = o.optString("status"); link = o.optString("link"); status = ""
+            me = o; name = o.optString("name"); bio = o.optString("bio"); mood = o.optString("status"); status = ""
         }
     }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -432,6 +431,7 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 T(u.optString("email"), 13, Muted)
                 Stats(u)
                 Badges(u)
+                LinkRow(links(u))
                 Input(name, "Nama tampilan", Modifier.fillMaxWidth().padding(top = 20.dp)) { name = it.take(24) }
                 val owned = u.optJSONArray("badges")
                 val choices = listOf("Tidak ada") + (0 until (owned?.length() ?: 0)).map { owned!!.getString(it) }.filter { it != "Terverifikasi" }
@@ -451,9 +451,30 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 }
                 Input(mood, "Status, contoh: lagi ngoding 🚀", Modifier.fillMaxWidth().padding(top = 8.dp)) { mood = it.take(60) }
                 Input(bio, "Bio: tulis apa saja tentang kamu", Modifier.fillMaxWidth().padding(top = 8.dp), lines = 6) { bio = it.take(300) }
-                Input(link, "Tautan (https://...)", Modifier.fillMaxWidth().padding(top = 8.dp)) { link = it.take(120) }
                 Pill("Simpan profil", Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    work("/profile", JSONObject().put("name", name).put("bio", bio).put("status", mood).put("link", link)) { toast("Tersimpan"); version++ }
+                    work("/profile", JSONObject().put("name", name).put("bio", bio).put("status", mood)) { toast("Tersimpan"); version++ }
+                }
+                val mineLinks = links(u)
+                val max = if (u.optBoolean("verified")) 200 else 50
+                fun saveLinks(list: List<String>, done: () -> Unit) =
+                    work("/links", JSONObject().put("links", JSONArray(list))) { done(); version++ }
+                Section("Tautan ${mineLinks.size}/$max") {
+                    mineLinks.forEachIndexed { i, url ->
+                        Row(Modifier.fillMaxWidth().background(Panel).padding(12.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LinkLogo(url, 32)
+                            T(url.removePrefix("https://"), 12, Muted, m = Modifier.weight(1f).padding(horizontal = 10.dp))
+                            T("✕", 16, Color(0xFFFF6B6B), m = Modifier.tap { saveLinks(mineLinks.filterIndexed { n, _ -> n != i }) {} }.padding(8.dp))
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
+                        Input(link, "https://github.com/namamu") { link = it.trim().take(200) }
+                        Pill("Tambah tautan", Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            val url = if ("://" in link) link else "https://$link"
+                            if (link.isEmpty()) toast("Isi tautannya dulu")
+                            else if (mineLinks.size >= max) toast("Batas tautan sudah penuh")
+                            else saveLinks(mineLinks + url) { link = "" }
+                        }
+                    }
                 }
                 if (u.optBoolean("owner")) Pill("Admin Panel", Modifier.fillMaxWidth().padding(top = 10.dp), false) { admin = true }
                 T("Keluar", 15, Orange, m = Modifier.tap { Secure.put(ctx, "session", ""); close() }.padding(16.dp))
@@ -648,10 +669,7 @@ internal fun UserProfile(id: String, close: () -> Unit) {
             }
             if (p.optString("status").isNotEmpty()) T(p.optString("status"), 13, Muted, center = true)
             if (p.optString("bio").isNotEmpty()) T(p.optString("bio"), 14, center = true)
-            val site = p.optString("link")
-            if (site.startsWith("https://")) T(site, 13, Orange, m = Modifier.tap {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }.padding(6.dp))
+            LinkRow(links(p))
             Stats(p)
             Badges(p)
             if (!p.optBoolean("self")) {
