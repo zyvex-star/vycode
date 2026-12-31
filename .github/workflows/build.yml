@@ -27,6 +27,7 @@ jobs:
       - run: cp app/build/outputs/apk/release/app-release.apk VycodeStudio.apk
       - run: |
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          gh release create "v$V-build.${{ github.run_number }}" VycodeStudio.apk --title "Vycode $V" --notes "APK Vycode $V" --latest
+          jq -r '((.tambah // [])[] | "• Baru: " + .), ((.perbaiki // [])[] | "• Diperbaiki: " + .)' app/src/main/assets/whatsnew.json > notes.txt
+          gh release create "v$V-build.${{ github.run_number }}" VycodeStudio.apk --title "Vycode $V" --notes-file notes.txt --latest
         env:
           GH_TOKEN: ${{ github.token }}

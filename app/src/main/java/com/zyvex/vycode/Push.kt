@@ -25,7 +25,8 @@ class PushService : FirebaseMessagingService() {
             "follow" -> 23
             else -> 1000 + (data["club"]?.toIntOrNull() ?: 0)
         }
-        notify(this, id, title, body)
+        val color = when (data["ntype"] ?: data["type"]) { "success" -> 0xFF30D158; "warning" -> 0xFFFFD60A; "danger" -> 0xFFFF453A; "info" -> 0xFF0A84FF; else -> 0xFFFF7A00 }
+        notify(this, id, title, body, color.toInt())
     }
 }
 

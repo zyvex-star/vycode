@@ -36,9 +36,9 @@ internal fun createNewsChannel(c: Context) {
 
 private fun openApp(c: Context) = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
-internal fun notify(c: Context, id: Int, title: String, text: String) {
+internal fun notify(c: Context, id: Int, title: String, text: String, color: Int = 0xFFFF7A00.toInt()) {
     val n = builder(c, "news", "Pengumuman dan peringatan", NotificationManager.IMPORTANCE_DEFAULT)
-        .setSmallIcon(R.drawable.ic_notif).setColor(0xFFFF7A00.toInt()).setContentTitle(title).setContentText(text)
+        .setSmallIcon(R.drawable.ic_notif).setColor(color).setContentTitle(title).setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text)).setLargeIcon(logoBitmap(c)).setContentIntent(openApp(c)).setAutoCancel(true).build()
     (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, n)
 }

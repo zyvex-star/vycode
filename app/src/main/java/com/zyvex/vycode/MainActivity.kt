@@ -1,6 +1,7 @@
 package com.zyvex.vycode
 
 import android.os.Bundle
+import androidx.compose.ui.graphics.graphicsLayer
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -117,7 +118,7 @@ fun App() {
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }
         1 -> Welcome { prefs.edit().putBoolean("welcome", true).apply(); screen = 4 }
-        else -> { Main(); Notice(); Birthday(); Warnings(); RestReminder() }
+        else -> { Main(); Notice(); Birthday(); Warnings(); RestReminder(); AdminCard(); Updater() }
     }
 }
 
@@ -132,13 +133,29 @@ fun Welcome(next: () -> Unit) =
 
 @Composable
 fun Splash(done: () -> Unit) {
-    var p by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { while (p < 1f) { delay(20); p += .01f }; done() }
-    Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Logo(120); T("Vycode", 32, bold = true); T("Code. Edit. Build.", 14)
-        Spacer(Modifier.height(64.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).background(Panel)) { Box(Modifier.fillMaxWidth(p.coerceAtMost(1f)).fillMaxHeight().background(Orange)) }
-        T("Memuat aplikasi...", 12, Muted, m = Modifier.padding(top = 16.dp))
+    val pop = remember { androidx.compose.animation.core.Animatable(.6f) }
+    val show = remember { androidx.compose.animation.core.Animatable(0f) }
+    val load = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.coroutineScope {
+            launch { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 200f)) }
+            launch { show.animateTo(1f, androidx.compose.animation.core.tween(700)) }
+            launch { load.animateTo(1f, androidx.compose.animation.core.tween(1500)) }
+        }
+        done()
+    }
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Orange.copy(alpha = .22f), Color.Transparent)))) {
+        Column(Modifier.align(Alignment.Center).graphicsLayer { alpha = show.value }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { Logo(112) }
+            T("Vycode", 34, bold = true, m = Modifier.padding(top = 18.dp))
+            T("Code. Edit. Build.", 14, Muted)
+        }
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.width(140.dp).height(5.dp).clip(CircleShape).background(Muted.copy(alpha = .25f))) {
+                Box(Modifier.fillMaxWidth(load.value).fillMaxHeight().background(Orange))
+            }
+            T("by Zyvex Dev", 12, Muted, m = Modifier.padding(top = 14.dp))
+        }
     }
 }
 

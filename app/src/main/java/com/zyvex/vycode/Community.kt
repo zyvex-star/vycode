@@ -174,12 +174,7 @@ fun CommunityButtons() {
     if (bell) Screen("Notifikasi", { bell = false; seen = latest; prefs.edit().putLong("seenNews", latest).apply() }) {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             if (news.isEmpty()) T("Belum ada pengumuman.", color = Muted)
-            news.forEach {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(14.dp)) {
-                    T(it.optString("title"), bold = true)
-                    T(it.optString("body"), 13)
-                }
-            }
+            news.forEach { NoticeItem(it) }
         }
     }
     if (chat) Chat { chat = false }
@@ -215,7 +210,7 @@ internal fun Chat(club: JSONObject? = null, close: () -> Unit) {
             if (e == null) done() else toast(e.message ?: "Gagal")
         }
     }
-    fun logout() { Secure.put(ctx, "session", ""); logged = false }
+    fun logout() { Secure.put(ctx, "session", ""); syncPush(ctx); logged = false }
     LaunchedEffect(Unit) {
         while (true) {
             val result = withContext(Dispatchers.IO) { runCatching { JSONArray(Api.call(ctx, "/chat" + (club?.let { "?club=${it.optLong("id")}" } ?: ""))).objects() } }
@@ -474,9 +469,9 @@ private fun Profile(login: () -> Unit, close: () -> Unit) {
                 }
                 Card("Akun") {
                     if (u.optBoolean("owner")) CardButton("Admin Panel") { admin = true }
-                    CardButton("Keluar") { Secure.put(ctx, "session", ""); close() }
+                    CardButton("Keluar") { Secure.put(ctx, "session", ""); syncPush(ctx); close() }
                     CardButton(if (sure) "Ketuk lagi untuk hapus akun" else "Hapus akun", Color(0xFFFF453A)) {
-                        if (!sure) sure = true else work("/account/delete", JSONObject()) { Secure.put(ctx, "session", ""); toast("Akun dihapus"); close() }
+                        if (!sure) sure = true else work("/account/delete", JSONObject()) { Secure.put(ctx, "session", ""); syncPush(ctx); toast("Akun dihapus"); close() }
                     }
                 }
                 Spacer(Modifier.height(24.dp))

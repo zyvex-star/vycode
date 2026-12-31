@@ -63,7 +63,9 @@ internal fun NewsBanner(item: JSONObject, target: IntOffset, arrived: () -> Unit
             alpha = if (t < .8f) 1f else (1f - t) * 5f
         }.padding(6.dp).shadow(14.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Panel).tap { go = true }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Logo(38)
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(noticeColor(item.optString("type", "info"))), Alignment.Center) {
+                Ic(noticeIcon(item.optString("type", "info")), androidx.compose.ui.graphics.Color.Black, 22)
+            }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row {
                     T("VYCODE", 11, Muted, m = Modifier.weight(1f))

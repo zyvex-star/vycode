@@ -133,7 +133,7 @@ async function admin(request, env, path) {
     users: await sql(env, "select id, name, verified, banned, array_to_json(badges) as badges, warnings from profiles order by created_at desc limit 200"),
     messages: await sql(env, `select m.id, m.body, p.name, p.id as user_id, k.name as club, (select count(*)::int from reports r where r.message_id = m.id) as reports
       from messages m join profiles p on p.id = m.user_id left join clubs k on k.id = m.club_id order by reports desc, m.id desc limit 100`),
-    announcements: await sql(env, "select id, title, body from announcements order by id desc limit 50"),
+    announcements: await sql(env, "select id, title, body, type, popup from announcements order by id desc limit 50"),
     rewards: await sql(env, "select id, badge, level from rewards order by level, id"),
     clubs: (await sql(env, `select c.id, c.name, array_to_json(c.badges) as badges, c.banned, c.level_override,
       (select count(*)::int from members m where m.club_id = c.id) as members,
@@ -145,8 +145,10 @@ async function admin(request, env, path) {
   const d = await request.json().catch(() => ({}));
   if (path === "/admin/announce") {
     const title = String(d.title).slice(0, 80), body = String(d.body).slice(0, 1000);
-    const [a] = await sql(env, "insert into announcements (title, body) values ($1, $2) returning id", [title, body]);
-    await push(env, { topic: "all" }, { type: "news", id: String(a.id), title, body });
+    const type = ["info", "success", "warning", "danger"].includes(d.type) ? d.type : "info";
+    const link = String(d.link || "").startsWith("https://") ? String(d.link).slice(0, 200) : "";
+    const [a] = await sql(env, "insert into announcements (title, body, type, popup, link) values ($1, $2, $3, $4::boolean, $5) returning id", [title, body, type, !!d.popup, link]);
+    await push(env, { topic: "all" }, { type: "news", ntype: type, id: String(a.id), title, body });
   }
   else if (path === "/admin/announce/delete") await sql(env, "delete from announcements where id = $1", [d.id]);
   else if (path === "/admin/message/delete") await sql(env, "delete from messages where id = $1", [d.id]);
@@ -267,7 +269,7 @@ export default {
         await sql(env, "delete from tokens where token = $1", [String(x.token || "").slice(0, 400)]);
         return json({ ok: true });
       }
-      if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
+      if (path === "/announcements") return json(await sql(env, "select id, title, body, type, popup, link from announcements order by id desc limit 30"));
       if (path === "/event" && !post) {
         const [s] = await sql(env, "select value from settings where key = 'event'");
         return json({ event: s?.value || "" });

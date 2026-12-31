@@ -1,10 +1,12 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Emoji tampil sebagai gambar SVG"
+    "Pembaruan langsung dari aplikasi",
+    "Pengumuman berwarna sesuai jenis",
+    "Kartu dari admin",
+    "Splash screen baru"
   ],
   "perbaiki": [
-    "Ikon notifikasi memakai logo Vycode",
-    "Admin Panel bergaya iOS"
+    "Keluar akun langsung menghentikan notifikasi pribadi"
   ]
 }

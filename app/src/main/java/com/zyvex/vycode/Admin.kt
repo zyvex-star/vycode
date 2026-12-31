@@ -70,6 +70,9 @@ internal fun Admin(close: () -> Unit) {
     var badge by remember { mutableStateOf("") }
     var level by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
+    var kind by remember { mutableIntStateOf(0) }
+    var popup by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf("") }
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
     // path null berarti hanya memuat ulang
     fun run(path: String?, payload: JSONObject = JSONObject(), done: () -> Unit = {}) {
@@ -114,13 +117,16 @@ internal fun Admin(close: () -> Unit) {
                     Group("Pengumuman baru", "Dikirim sebagai notifikasi ke semua HP.") {
                         Entry(title, "Judul") { title = it.take(80) }
                         Entry(body, "Isi pengumuman", 6) { body = it.take(1000) }
+                        Dropdown("Jenis", noticeLabels, kind) { kind = it }
+                        Toggle("Tampilkan sebagai kartu", popup) { popup = !popup }
+                        Entry(link, "Tautan tombol (opsional, https://)") { link = it.trim().take(200) }
                         ActionRow("Kirim ke semua", Orange) {
                             if (title.isBlank() || body.isBlank()) toast("Isi judul dan pengumuman")
-                            else run("/admin/announce", JSONObject().put("title", title).put("body", body)) { title = ""; body = "" }
+                            else run("/admin/announce", JSONObject().put("title", title).put("body", body).put("type", noticeTypes[kind]).put("popup", popup).put("link", link)) { title = ""; body = ""; link = ""; popup = false; kind = 0 }
                         }
                     }
                     d.getJSONArray("announcements").items().forEach {
-                        Group { Info(it.optString("title"), "", it.optString("body")); Danger("Hapus pengumuman", "/admin/announce/delete", it.get("id")) }
+                        Group { Info(it.optString("title"), noticeLabels[noticeTypes.indexOf(it.optString("type", "info")).coerceAtLeast(0)] + if (it.optBoolean("popup")) " · kartu" else "", it.optString("body")); Danger("Hapus pengumuman", "/admin/announce/delete", it.get("id")) }
                     }
                 }
                 1 -> d.getJSONArray("messages").items().forEach {
