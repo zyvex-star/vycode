@@ -1,12 +1,11 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Pembaruan langsung dari aplikasi",
-    "Pengumuman berwarna sesuai jenis",
-    "Kartu dari admin",
-    "Splash screen baru"
+    "Hiasan dan kartu ucapan untuk tiap event",
+    "Ikon aplikasi baru"
   ],
   "perbaiki": [
-    "Keluar akun langsung menghentikan notifikasi pribadi"
+    "Warna aksen bisa diganti saat event",
+    "Splash screen tidak terlalu cepat"
   ]
 }

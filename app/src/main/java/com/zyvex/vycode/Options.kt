@@ -19,6 +19,7 @@ val themes = listOf("Otomatis" to "", "Monokai" to "monokai", "Dracula" to "drac
 object Options {
     var accent by mutableIntStateOf(0)
     var custom by mutableStateOf("")
+    var follow by mutableStateOf(true)
     val color: Long get() = accents.getOrNull(accent)?.second ?: custom.toLongOrNull(16)?.let { 0xFF000000 or it } ?: accents[0].second
     var theme by mutableIntStateOf(0)
     var tab by mutableIntStateOf(4)
@@ -36,7 +37,7 @@ object Options {
     var hidden by mutableStateOf(true)
 
     fun load(c: Context) = c.getSharedPreferences("vycode", 0).let {
-        accent = it.getInt("accent", 0); custom = it.getString("custom", "") ?: ""; theme = it.getInt("theme", 0); tab = it.getInt("tab", 4)
+        accent = it.getInt("accent", 0); custom = it.getString("custom", "") ?: ""; follow = it.getBoolean("follow", true); theme = it.getInt("theme", 0); tab = it.getInt("tab", 4)
         wrap = it.getBoolean("wrap", false); complete = it.getBoolean("complete", true)
         activeLine = it.getBoolean("activeLine", true); invisibles = it.getBoolean("invisibles", false)
         guides = it.getBoolean("guides", true); pairs = it.getBoolean("pairs", true)
@@ -45,7 +46,7 @@ object Options {
         awake = it.getBoolean("awake", false); hidden = it.getBoolean("hidden", true)
     }
 
-    fun save(c: Context) = c.getSharedPreferences("vycode", 0).edit().putInt("accent", accent).putString("custom", custom).putInt("theme", theme)
+    fun save(c: Context) = c.getSharedPreferences("vycode", 0).edit().putInt("accent", accent).putString("custom", custom).putBoolean("follow", follow).putInt("theme", theme)
         .putInt("tab", tab).putBoolean("wrap", wrap).putBoolean("complete", complete)
         .putBoolean("activeLine", activeLine).putBoolean("invisibles", invisibles).putBoolean("guides", guides).putBoolean("pairs", pairs)
         .putBoolean("editorKeys", editorKeys).putBoolean("termKeys", termKeys).putBoolean("blink", blink).putInt("scrollback", scrollback)
@@ -88,13 +89,13 @@ fun AccentPicker(save: () -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 row.forEach { i ->
                     Box(Modifier.size(38.dp).border(2.dp, if (Options.accent == i) Fg else Color.Transparent, CircleShape)
-                        .padding(5.dp).clip(CircleShape).background(Color(accents[i].second)).tap { Options.accent = i; save() })
+                        .padding(5.dp).clip(CircleShape).background(Color(accents[i].second)).tap { Options.accent = i; Options.follow = false; save() })
                 }
             }
         }
         OutlinedTextField(hex, { input ->
             hex = input.removePrefix("#").filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(6).uppercase()
-            if (hex.length == 6) { Options.custom = hex; Options.accent = accents.size; save() }
+            if (hex.length == 6) { Options.custom = hex; Options.accent = accents.size; Options.follow = false; save() }
         }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Fg), prefix = { T("#", color = Muted) },
             placeholder = { T("Warna sendiri, contoh 00E5FF", 13, Muted) })
     }
@@ -105,6 +106,7 @@ fun MoreSettings() {
     val ctx = LocalContext.current
     fun save() = Options.save(ctx)
     Section("Kustomisasi") {
+    Toggle("Warna Ikut Tema Event", Options.follow) { Options.follow = !Options.follow; save() }
     AccentPicker { save() }
     Dropdown("Tema Editor", themes.map { it.first }, Options.theme) { Options.theme = it; save() }
     Dropdown("Lebar Tab", listOf("2 spasi", "4 spasi"), if (Options.tab == 2) 0 else 1) { Options.tab = if (it == 0) 2 else 4; save() }

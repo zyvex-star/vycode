@@ -65,7 +65,7 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
     @android.webkit.JavascriptInterface fun template() = htmlTemplate.trimEnd()
     @android.webkit.JavascriptInterface fun change(value: String) { text = value; main.post { onChange(value) } }
 }
-val Orange get() = Color(Event.theme?.color ?: Options.color)
+val Orange get() = Color(Event.theme?.takeIf { Options.follow }?.color ?: Options.color)
 val Bg get() = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
 val Panel get() = if (dark) Color(0xFF1C1C1E) else Color.White
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
@@ -139,9 +139,10 @@ fun Splash(done: () -> Unit) {
     LaunchedEffect(Unit) {
         kotlinx.coroutines.coroutineScope {
             launch { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 200f)) }
-            launch { show.animateTo(1f, androidx.compose.animation.core.tween(700)) }
-            launch { load.animateTo(1f, androidx.compose.animation.core.tween(1500)) }
+            launch { show.animateTo(1f, androidx.compose.animation.core.tween(1100)) }
+            launch { load.animateTo(1f, androidx.compose.animation.core.tween(2800)) }
         }
+        delay(500)
         done()
     }
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Orange.copy(alpha = .22f), Color.Transparent)))) {
@@ -149,6 +150,7 @@ fun Splash(done: () -> Unit) {
             Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { Logo(112) }
             T("Vycode", 34, bold = true, m = Modifier.padding(top = 18.dp))
             T("Code. Edit. Build.", 14, Muted)
+            Event.theme?.let { T("${it.label.substringBefore(' ')} ${it.greeting}", 14, Color(it.color), true, Modifier.padding(top = 12.dp), center = true) }
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.width(140.dp).height(5.dp).clip(CircleShape).background(Muted.copy(alpha = .25f))) {

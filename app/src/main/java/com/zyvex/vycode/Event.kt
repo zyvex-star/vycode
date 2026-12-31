@@ -182,6 +182,7 @@ fun EventLayer() {
         }
     }
     val theme = Event.theme ?: return
+    Garland(theme)
     if (theme.particles.isEmpty()) Snow()
     else {
         if (theme.id == "tahunbaru") Fireworks()
@@ -199,12 +200,10 @@ fun EventTag() {
             val next = Calendar.getInstance().apply { clear(); set(now.get(Calendar.YEAR) + 1, 0, 1) }
             val left = (next.timeInMillis - now.timeInMillis) / 1000
             // Sepanjang 1 Januari tampilkan ucapan, bukan hitung mundur
-            countdown = if (now.get(Calendar.DAY_OF_YEAR) == 1) " ${now.get(Calendar.YEAR)}!"
-                else " · ${left / 86400}h ${left % 86400 / 3600}j ${left % 3600 / 60}m ${left % 60}d lagi"
+            countdown = if (now.get(Calendar.DAY_OF_YEAR) == 1) "Selamat datang ${now.get(Calendar.YEAR)}!"
+                else "${left / 86400} hari ${left % 86400 / 3600} jam ${left % 3600 / 60} menit ${left % 60} detik lagi"
             delay(1000)
         }
     }
-    Box(Modifier.padding(16.dp, 4.dp).clip(CircleShape).background(Color(theme.color)).padding(12.dp, 4.dp)) {
-        T(theme.label.substringBefore(' ') + " " + theme.greeting + countdown, 12, Color.White, true)
-    }
+    EventCard(theme, countdown)
 }
