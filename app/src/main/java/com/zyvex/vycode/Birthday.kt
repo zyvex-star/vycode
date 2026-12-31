@@ -59,7 +59,7 @@ class BirthdayReceiver : BroadcastReceiver() {
             val open = PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val builder = if (android.os.Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "birthday") else @Suppress("DEPRECATION") Notification.Builder(c)
             (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1,
-                builder.setSmallIcon(android.R.drawable.star_on).setContentTitle("Vycode").setContentText(GREETING)
+                builder.setSmallIcon(R.drawable.ic_notif).setColor(0xFFFF7A00.toInt()).setContentTitle("Vycode").setContentText(GREETING)
                     .setStyle(Notification.BigTextStyle().bigText(GREETING)).setContentIntent(open).setAutoCancel(true).build())
         }
         schedule(c)

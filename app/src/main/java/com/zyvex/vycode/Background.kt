@@ -25,6 +25,11 @@ private fun builder(c: Context, channel: String, label: String, importance: Int)
     return Notification.Builder(c, channel)
 }
 
+// Ikon vektor digambar ke bitmap untuk ikon besar notifikasi
+private fun logoBitmap(c: Context) = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+    c.getDrawable(R.drawable.ic_v)!!.apply { setBounds(0, 0, 128, 128); draw(android.graphics.Canvas(bitmap)) }
+}
+
 internal fun createNewsChannel(c: Context) {
     builder(c, "news", "Pengumuman dan peringatan", NotificationManager.IMPORTANCE_DEFAULT)
 }
@@ -33,8 +38,8 @@ private fun openApp(c: Context) = PendingIntent.getActivity(c, 3, Intent(c, Main
 
 internal fun notify(c: Context, id: Int, title: String, text: String) {
     val n = builder(c, "news", "Pengumuman dan peringatan", NotificationManager.IMPORTANCE_DEFAULT)
-        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
-        .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(openApp(c)).setAutoCancel(true).build()
+        .setSmallIcon(R.drawable.ic_notif).setColor(0xFFFF7A00.toInt()).setContentTitle(title).setContentText(text)
+        .setStyle(Notification.BigTextStyle().bigText(text)).setLargeIcon(logoBitmap(c)).setContentIntent(openApp(c)).setAutoCancel(true).build()
     (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, n)
 }
 
@@ -45,7 +50,7 @@ class TerminalService : Service() {
         if (intent?.action == "stop") { Shell.stop(); stopSelf(); return START_NOT_STICKY }
         val stop = PendingIntent.getService(this, 4, Intent(this, TerminalService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         startForeground(10, builder(this, "terminal", "Terminal berjalan", NotificationManager.IMPORTANCE_LOW)
-            .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Terminal Vycode berjalan")
+            .setSmallIcon(R.drawable.ic_notif).setColor(0xFFFF7A00.toInt()).setContentTitle("Terminal Vycode berjalan")
             .setContentIntent(openApp(this)).addAction(0, "Hentikan", stop).setOngoing(true).build())
         return START_NOT_STICKY
     }

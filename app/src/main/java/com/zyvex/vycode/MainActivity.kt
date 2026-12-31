@@ -77,9 +77,8 @@ fun Modifier.tap(onClick: () -> Unit) =
 
 @Composable
 fun T(s: String, size: Int = 14, color: Color = Fg, bold: Boolean = false, m: Modifier = Modifier, mono: Boolean = false, center: Boolean = false) =
-    Text(s, m, color, size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        fontFamily = if (mono) FontFamily.Monospace else FontFamily.SansSerif,
-        textAlign = if (center) TextAlign.Center else TextAlign.Start, lineHeight = (size * 1.5).sp)
+    EmojiText(s, m, color, size, if (bold) FontWeight.Bold else FontWeight.Normal,
+        if (mono) FontFamily.Monospace else FontFamily.SansSerif, if (center) TextAlign.Center else TextAlign.Start)
 
 @Composable
 fun Ic(i: ImageVector, tint: Color = Fg, size: Int = 22, m: Modifier = Modifier) = Icon(i, null, m.size(size.dp), tint)

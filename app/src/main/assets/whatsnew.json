@@ -1,7 +1,10 @@
 {
   "isi": "Yang baru di versi ini.",
   "tambah": [
-    "Notifikasi instan untuk pengumuman, peringatan, pengikut baru, dan obrolan komunitas"
+    "Emoji tampil sebagai gambar SVG"
   ],
-  "perbaiki": []
+  "perbaiki": [
+    "Ikon notifikasi memakai logo Vycode",
+    "Admin Panel bergaya iOS"
+  ]
 }

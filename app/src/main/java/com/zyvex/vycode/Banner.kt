@@ -12,12 +12,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.PI
@@ -71,8 +69,8 @@ internal fun NewsBanner(item: JSONObject, target: IntOffset, arrived: () -> Unit
                     T("VYCODE", 11, Muted, m = Modifier.weight(1f))
                     T("sekarang", 11, Muted)
                 }
-                Text(item.optString("title"), color = Fg, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.optString("body"), color = Fg, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                EmojiText(item.optString("title"), Modifier, Fg, 14, androidx.compose.ui.text.font.FontWeight.Bold, androidx.compose.ui.text.font.FontFamily.SansSerif, androidx.compose.ui.text.style.TextAlign.Start, 1)
+                EmojiText(item.optString("body"), Modifier, Fg, 13, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontFamily.SansSerif, androidx.compose.ui.text.style.TextAlign.Start, 2)
             }
         }
     }

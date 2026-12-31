@@ -63,6 +63,7 @@ Biaya pemakaian API ditanggung pemilik API key.
 Dilarang memakai aplikasi ini untuk kegiatan yang melanggar hukum atau merugikan orang lain.""",
     "Lisensi Sumber Terbuka" to """Ace (BSD-3-Clause)
 xterm.js (MIT)
+Twemoji (grafis CC-BY 4.0, github.com/jdecked/twemoji)
 Devicon (MIT). Logo adalah milik pemilik merek masing-masing.
 Coil (Apache-2.0)
 Jetpack Compose dan AndroidX (Apache-2.0)

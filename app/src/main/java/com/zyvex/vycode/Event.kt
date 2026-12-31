@@ -126,12 +126,23 @@ private fun Falling(symbols: List<String>) {
             frame = time
         }
     }
-    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val ctx = LocalContext.current.applicationContext
+    var images by remember(symbols) { mutableStateOf<List<android.graphics.Bitmap>>(emptyList()) }
+    LaunchedEffect(symbols) {
+        images = symbols.mapNotNull { symbol ->
+            val name = Emoji.split(ctx, symbol).firstNotNullOfOrNull { it.second } ?: return@mapNotNull null
+            val request = coil.request.ImageRequest.Builder(ctx).data("file:///android_asset/twemoji/$name.svg").size(96).allowHardware(false).build()
+            (Emoji.loader(ctx).execute(request).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        }
+    }
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val box = remember { android.graphics.RectF() }
     Canvas(Modifier.fillMaxSize()) {
-        if (frame < 0) return@Canvas
+        if (frame < 0 || images.isEmpty()) return@Canvas
         items.forEachIndexed { i, f ->
-            paint.textSize = f.radius * density
-            drawContext.canvas.nativeCanvas.drawText(symbols[i % symbols.size], f.x * size.width, f.y * size.height, paint)
+            val side = f.radius * density
+            box.set(f.x * size.width, f.y * size.height, f.x * size.width + side, f.y * size.height + side)
+            drawContext.canvas.nativeCanvas.drawBitmap(images[i % images.size], null, box, paint)
         }
     }
 }
