@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         Event.applyIcon(applicationContext)
+        syncPush(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,7 +113,7 @@ fun App() {
     remember { Options.load(ctx); Event.load(ctx) }
     val view = androidx.compose.ui.platform.LocalView.current
     SideEffect { view.keepScreenOn = Options.awake }
-    LaunchedEffect(Unit) { runCatching { scheduleChecks(ctx.applicationContext) } }
+    LaunchedEffect(Unit) { runCatching { scheduleChecks(ctx.applicationContext) }; syncPush(ctx.applicationContext) }
     var screen by remember { mutableIntStateOf(0) } // 0 splash, 1-3 intro, 4 utama
     when (screen) {
         0 -> Splash { screen = if (prefs.getBoolean("welcome", false)) 4 else 1 }

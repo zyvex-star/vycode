@@ -1,4 +1,5 @@
 plugins {
+    id("com.google.gms.google-services")
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -10,12 +11,14 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
     namespace = "com.zyvex.vycode"
     compileSdk = 35
-    defaultConfig { applicationId = "com.zyvex.vycode.studio"; minSdk = 24; targetSdk = 28; versionCode = 49; versionName = "1.23.0" }
+    defaultConfig { applicationId = "com.zyvex.vycode.studio"; minSdk = 24; targetSdk = 28; versionCode = 50; versionName = "1.24.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")

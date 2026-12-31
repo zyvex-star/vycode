@@ -48,7 +48,50 @@ async function profile(env, id) {
   return { ...withClub(p), badges, links: (p.links || "").split("\n").filter(Boolean) };
 }
 
+// Notifikasi instan lewat Firebase Cloud Messaging
+let googleToken = { value: "", until: 0 };
+const b64url = (data) => btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const text64 = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+
+async function accessToken(account) {
+  const now = Math.floor(Date.now() / 1000);
+  if (googleToken.until > now + 60) return googleToken.value;
+  const pem = account.private_key.replace(/-----[^-]+-----|\s/g, "");
+  const key = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(pem), (c) => c.charCodeAt(0)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const input = `${text64({ alg: "RS256", typ: "JWT" })}.${text64({ iss: account.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(input));
+  const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${input}.${b64url(signature)}` }) });
+  if (!res.ok) throw new Error(await res.text());
+  const data = await res.json();
+  googleToken = { value: data.access_token, until: now + data.expires_in };
+  return googleToken.value;
+}
+
+// Kegagalan notifikasi tidak boleh menggagalkan aksi utamanya
+async function push(env, target, data) {
+  if (!env.FIREBASE_SERVICE_ACCOUNT) return;
+  try {
+    const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await accessToken(account)}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ message: { ...target, data, android: { priority: "HIGH" } } }),
+    });
+    if (res.status === 404 && target.token) await sql(env, "delete from tokens where token = $1", [target.token]);
+    else if (!res.ok) console.error(await res.text());
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function pushUser(env, id, data) {
+  const rows = await sql(env, "select token from tokens where user_id = $1 order by at desc limit 3", [id]).catch(() => []);
+  for (const r of rows) await push(env, { token: r.token }, data);
+}
+
 async function warn(env, id, text) {
+  await pushUser(env, id, { type: "warning", title: "⚠️ Peringatan", body: text });
   await sql(env, "insert into notices (user_id, body) values ($1, $2)", [id, text]);
 }
 
@@ -100,7 +143,11 @@ async function admin(request, env, path) {
       left join profiles q on q.id = t.target_id where not t.done order by t.id desc limit 100`),
   });
   const d = await request.json().catch(() => ({}));
-  if (path === "/admin/announce") await sql(env, "insert into announcements (title, body) values ($1, $2)", [String(d.title).slice(0, 80), String(d.body).slice(0, 1000)]);
+  if (path === "/admin/announce") {
+    const title = String(d.title).slice(0, 80), body = String(d.body).slice(0, 1000);
+    const [a] = await sql(env, "insert into announcements (title, body) values ($1, $2) returning id", [title, body]);
+    await push(env, { topic: "all" }, { type: "news", id: String(a.id), title, body });
+  }
   else if (path === "/admin/announce/delete") await sql(env, "delete from announcements where id = $1", [d.id]);
   else if (path === "/admin/message/delete") await sql(env, "delete from messages where id = $1", [d.id]);
   else if (path === "/admin/ban") await sql(env, "update profiles set banned = not banned where id = $1", [d.id]);
@@ -215,6 +262,11 @@ export default {
       if (path.startsWith("/admin/")) return await admin(request, env, path);
       if (path === "/") return new Response("Vycode: email terverifikasi. Kembali ke aplikasi lalu ketuk Masuk.", { headers: { "Content-Type": "text/plain;charset=utf-8" } });
       if (path.startsWith("/auth/") && post) return await auth(request, env, path.slice(6));
+      if (path === "/push/unregister" && post) {
+        const x = await request.json().catch(() => ({}));
+        await sql(env, "delete from tokens where token = $1", [String(x.token || "").slice(0, 400)]);
+        return json({ ok: true });
+      }
       if (path === "/announcements") return json(await sql(env, "select id, title, body from announcements order by id desc limit 30"));
       if (path === "/event" && !post) {
         const [s] = await sql(env, "select value from settings where key = 'event'");
@@ -288,7 +340,19 @@ export default {
         if (club && !(await sql(env, "select 1 from members where club_id = $1 and user_id = $2", [club, me.id])).length) return fail("Gabung dulu ke komunitas ini", 403);
         const rows = await sql(env, `insert into messages (user_id, body, club_id) select $1, $2, $3::bigint
           where not exists (select 1 from messages where user_id = $1 and created_at > now() - interval '5 seconds') returning id`, [me.id, body, club]);
-        return rows.length ? json({ ok: true }) : fail("Tunggu 5 detik", 429);
+        if (!rows.length) return fail("Tunggu 5 detik", 429);
+        if (club) {
+          const [k] = await sql(env, "select name from clubs where id = $1", [club]);
+          await push(env, { topic: `club_${club}` }, { type: "club", club: String(club), from: me.id, title: k.name, body: `${me.name}: ${body.slice(0, 160)}` });
+        }
+        return json({ ok: true });
+      }
+      if (path === "/push/register") {
+        const token = String(d.token || "");
+        if (token.length < 20 || token.length > 400) return fail("Token tidak valid");
+        await sql(env, "insert into tokens (token, user_id) values ($1, $2) on conflict (token) do update set user_id = excluded.user_id, at = now()", [token, me.id]);
+        const clubs = await sql(env, "select k.id from members m join clubs k on k.id = m.club_id where m.user_id = $1 and not k.banned", [me.id]);
+        return json({ id: me.id, clubs: clubs.map((c) => c.id) });
       }
       if (path === "/me") {
         const clubs = await sql(env, "select k.id, k.name from members m join clubs k on k.id = m.club_id where m.user_id = $1 and not k.banned order by k.id", [me.id]);
@@ -379,7 +443,10 @@ export default {
       if (path === "/follow") {
         if (d.id === me.id) return fail("Itu akunmu sendiri");
         const gone = await sql(env, "delete from follows where follower = $1 and target = $2 returning 1", [me.id, d.id]);
-        if (!gone.length) await sql(env, "insert into follows (follower, target) values ($1, $2)", [me.id, d.id]);
+        if (!gone.length) {
+          await sql(env, "insert into follows (follower, target) values ($1, $2)", [me.id, d.id]);
+          if (!(await limited(env, `follow:${me.id}:${d.id}`, 1, 60))) await pushUser(env, d.id, { type: "follow", title: "Pengikut baru", body: `${me.name} mulai mengikutimu` });
+        }
         return json({ ok: true });
       }
       if (path === "/ticket") {

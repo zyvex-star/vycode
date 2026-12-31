@@ -25,9 +25,13 @@ private fun builder(c: Context, channel: String, label: String, importance: Int)
     return Notification.Builder(c, channel)
 }
 
+internal fun createNewsChannel(c: Context) {
+    builder(c, "news", "Pengumuman dan peringatan", NotificationManager.IMPORTANCE_DEFAULT)
+}
+
 private fun openApp(c: Context) = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
-private fun notify(c: Context, id: Int, title: String, text: String) {
+internal fun notify(c: Context, id: Int, title: String, text: String) {
     val n = builder(c, "news", "Pengumuman dan peringatan", NotificationManager.IMPORTANCE_DEFAULT)
         .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(openApp(c)).setAutoCancel(true).build()
@@ -70,7 +74,7 @@ class CheckJob : JobService() {
                 notify(c, 20, top.optString("title"), top.optString("body"))
             }
         }
-        if (Secure.get(c, "session").isNotEmpty()) runCatching {
+        if (!prefs.getBoolean("pushOk", false) && Secure.get(c, "session").isNotEmpty()) runCatching {
             val list = JSONArray(Api.call(c, "/notices", JSONObject()))
             if (list.length() > 0) {
                 val text = (0 until list.length()).joinToString("\n\n") { list.getString(it) }

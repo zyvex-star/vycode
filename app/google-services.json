@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "132318573338",
+    "project_id": "vycode-74323",
+    "storage_bucket": "vycode-74323.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:132318573338:android:0b728970e4c1cabd75b2a3",
+        "android_client_info": {
+          "package_name": "com.zyvex.vycode.studio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDd4wBJnwZ8B16GnRxSf7A4HNsSVaXNbUs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -37,6 +37,8 @@ Saat memakai AI, pesanmu, isi file yang dibaca asisten, dan hasil perintah dikir
 
 API key disimpan terenkripsi di HP.
 
+Untuk notifikasi, Firebase Cloud Messaging (Google) membuat token perangkat. Bila kamu masuk akun, token itu disimpan di server dan dihapus saat keluar.
+
 Komunitas, keanggotaan, dan pesannya disimpan di server dan dapat dilihat pengguna lain.
 
 Foto profil, status, bio, dan tautan yang kamu isi tampil publik dan bisa dihapus kapan saja.
