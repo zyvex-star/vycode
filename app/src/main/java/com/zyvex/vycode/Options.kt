@@ -20,6 +20,7 @@ object Options {
     var accent by mutableIntStateOf(0)
     var custom by mutableStateOf("")
     var follow by mutableStateOf(true)
+    var glass by mutableStateOf(false)
     val color: Long get() = accents.getOrNull(accent)?.second ?: custom.toLongOrNull(16)?.let { 0xFF000000 or it } ?: accents[0].second
     var theme by mutableIntStateOf(0)
     var tab by mutableIntStateOf(4)
@@ -37,7 +38,7 @@ object Options {
     var hidden by mutableStateOf(true)
 
     fun load(c: Context) = c.getSharedPreferences("vycode", 0).let {
-        accent = it.getInt("accent", 0); custom = it.getString("custom", "") ?: ""; follow = it.getBoolean("follow", true); theme = it.getInt("theme", 0); tab = it.getInt("tab", 4)
+        accent = it.getInt("accent", 0); custom = it.getString("custom", "") ?: ""; follow = it.getBoolean("follow", true); glass = it.getBoolean("glass", false); theme = it.getInt("theme", 0); tab = it.getInt("tab", 4)
         wrap = it.getBoolean("wrap", false); complete = it.getBoolean("complete", true)
         activeLine = it.getBoolean("activeLine", true); invisibles = it.getBoolean("invisibles", false)
         guides = it.getBoolean("guides", true); pairs = it.getBoolean("pairs", true)
@@ -46,7 +47,7 @@ object Options {
         awake = it.getBoolean("awake", false); hidden = it.getBoolean("hidden", true)
     }
 
-    fun save(c: Context) = c.getSharedPreferences("vycode", 0).edit().putInt("accent", accent).putString("custom", custom).putBoolean("follow", follow).putInt("theme", theme)
+    fun save(c: Context) = c.getSharedPreferences("vycode", 0).edit().putInt("accent", accent).putString("custom", custom).putBoolean("follow", follow).putBoolean("glass", glass).putInt("theme", theme)
         .putInt("tab", tab).putBoolean("wrap", wrap).putBoolean("complete", complete)
         .putBoolean("activeLine", activeLine).putBoolean("invisibles", invisibles).putBoolean("guides", guides).putBoolean("pairs", pairs)
         .putBoolean("editorKeys", editorKeys).putBoolean("termKeys", termKeys).putBoolean("blink", blink).putInt("scrollback", scrollback)
@@ -106,6 +107,7 @@ fun MoreSettings() {
     val ctx = LocalContext.current
     fun save() = Options.save(ctx)
     Section("Kustomisasi") {
+    Toggle("Liquid Glass", Options.glass) { Options.glass = !Options.glass; save() }
     Toggle("Warna Ikut Tema Event", Options.follow) { Options.follow = !Options.follow; save() }
     AccentPicker { save() }
     Dropdown("Tema Editor", themes.map { it.first }, Options.theme) { Options.theme = it; save() }

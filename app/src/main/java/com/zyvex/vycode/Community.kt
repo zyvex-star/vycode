@@ -68,11 +68,9 @@ internal object Api {
         return text to cookies
     }
 
-    // Alamat server dibaca dari pengumuman.json
+    // Ditanam di aplikasi supaya sesi login tidak bisa dialihkan dari luar
     fun server(): String {
-        if (base.isEmpty()) base = JSONObject(open("https://raw.githubusercontent.com/zyvex-star/vycode/main/pengumuman.json", null, emptyMap()).first)
-            .optString("api").trimEnd('/')
-        check(base.startsWith("https://")) { "Server belum disiapkan" }
+        base = "https://vycode-api.novatalkotpcode.workers.dev"
         return base
     }
 
@@ -93,12 +91,15 @@ private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 @Composable
 internal fun Screen(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
+        Box(Modifier.fillMaxSize().background(Bg)) {
+        GlassBackdrop()
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(title, 24, bold = true, m = Modifier.weight(1f))
                 T("✕", 22, Muted, m = Modifier.tap(close).padding(10.dp))
             }
             content()
+        }
         }
     }
 

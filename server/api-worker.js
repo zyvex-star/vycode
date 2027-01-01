@@ -124,7 +124,8 @@ async function admin(request, env, path) {
   if (n >= 8) return fail("Terlalu banyak percobaan, tunggu 15 menit", 429);
   const given = await hash(request.headers.get("Authorization") || "");
   const real = await hash(`Bearer ${env.ADMIN_PASSWORD}`);
-  if (!env.ADMIN_PASSWORD || !given.every((b, i) => b === real[i])) {
+  // Bandingkan semua byte agar waktu respons tidak membocorkan kecocokan
+  if (!env.ADMIN_PASSWORD || given.reduce((diff, b, i) => diff | (b ^ real[i]), 0) !== 0) {
     await sql(env, "insert into admin_fails (ip) values ($1)", [ip]);
     return fail("Password salah", 401);
   }
@@ -464,6 +465,8 @@ export default {
       }
       if (path === "/account/delete") {
         await sql(env, "delete from profiles where id = $1", [me.id]);
+        // Sesi ikut dicabut supaya token lama tidak berlaku lagi
+        await sql(env, 'delete from neon_auth.session where "userId"::text = $1', [me.id]).catch((e) => console.error(e));
         await sql(env, 'delete from neon_auth."user" where id::text = $1', [me.id]);
         return json({ ok: true });
       }

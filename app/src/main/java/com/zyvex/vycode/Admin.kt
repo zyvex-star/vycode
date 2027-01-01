@@ -122,7 +122,7 @@ internal fun Admin(close: () -> Unit) {
                         Entry(link, "Tautan tombol (opsional, https://)") { link = it.trim().take(200) }
                         ActionRow("Kirim ke semua", Orange) {
                             if (title.isBlank() || body.isBlank()) toast("Isi judul dan pengumuman")
-                            else run("/admin/announce", JSONObject().put("title", title).put("body", body).put("type", noticeTypes[kind]).put("popup", popup).put("link", link)) { title = ""; body = ""; link = ""; popup = false; kind = 0 }
+                            else run("/admin/announce", JSONObject().put("title", title).put("body", body).put("type", noticeTypes[kind]).put("popup", popup).put("link", link)) { title = ""; body = ""; link = ""; popup = false; kind = 0; cardTick++ }
                         }
                     }
                     d.getJSONArray("announcements").items().forEach {

@@ -242,6 +242,8 @@ fun LocalPreview(back: () -> Unit) {
                 layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 webViewClient = android.webkit.WebViewClient()
                 web = this
                 open()

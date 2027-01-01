@@ -67,7 +67,9 @@ class Bridge(private val n: String, private var text: String, private val d: Boo
 }
 val Orange get() = Color(Event.theme?.takeIf { Options.follow }?.color ?: Options.color)
 val Bg get() = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
-val Panel get() = if (dark) Color(0xFF1C1C1E) else Color.White
+val Panel get() = if (Options.glass) (if (dark) Color.White.copy(alpha = .11f) else Color.White.copy(alpha = .6f)) else if (dark) Color(0xFF1C1C1E) else Color.White
+// Untuk dialog dan menu yang harus tetap terbaca
+val Solid get() = if (!Options.glass) Panel else if (dark) Color(0xE61C1C1E) else Color(0xEBFFFFFF)
 val Fg get() = if (dark) Color.White else Color(0xFF151518)
 val Muted = Color(0xFF8E8E93)
 
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) { App(); EventLayer() } }
+        setContent { Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) { GlassBackdrop(); App(); EventLayer() } }
     }
 }
 
@@ -275,8 +277,13 @@ fun Main() {
                             })
                             Ic(if (preview) Icons.Outlined.Code else Icons.Outlined.Visibility, m = Modifier.tap { preview = !preview })
                         }
-                        if (preview) AndroidView({ WebView(it).apply { settings.javaScriptEnabled = true; settings.allowFileAccess = true } }, Modifier.fillMaxSize()) {
-                            it.loadDataWithBaseURL("file://${f.parent}/", code, if (f.extension in listOf("html", "htm")) "text/html" else if (f.extension == "svg") "image/svg+xml" else "text/plain", "UTF-8", null)
+                        if (preview) AndroidView({ WebView(it).apply {
+                            settings.javaScriptEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            webViewClient = ProjectPreview(f.parentFile!!)
+                        } }, Modifier.fillMaxSize()) {
+                            it.loadDataWithBaseURL("https://${ProjectPreview.HOST}/", code, if (f.extension in listOf("html", "htm")) "text/html" else if (f.extension == "svg") "image/svg+xml" else "text/plain", "UTF-8", null)
                         } else key(f.path, dark, size, lines, Options.theme, Options.tab, Options.wrap, Options.complete) {
                             AndroidView({ c ->
                                 WebView(c).apply {
@@ -317,7 +324,7 @@ fun Main() {
                 }
             }
         }
-        Row(Modifier.padding(12.dp, 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Panel).padding(vertical = 10.dp)) {
+        Row(Modifier.padding(12.dp, 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Panel).glassEdge(RoundedCornerShape(28.dp)).padding(vertical = 10.dp)) {
             listOf("Beranda" to Icons.Outlined.Home, "Terminal" to Icons.Outlined.Terminal, "Preview" to Icons.Outlined.Visibility,
                 "AI" to Icons.Outlined.AutoAwesome, "Git" to Icons.Outlined.AccountTree, "Pengaturan" to Icons.Outlined.Settings).forEachIndexed { pos, (name, icon) ->
                 val i = listOf(0, 1, 2, 5, 3, 4)[pos]

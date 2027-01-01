@@ -43,13 +43,16 @@ internal fun NoticeItem(n: JSONObject) {
     }
 }
 
+// Dinaikkan saat ada pengumuman baru supaya kartu langsung diperiksa
+internal var cardTick by mutableIntStateOf(0)
+
 // Kartu buatan admin, muncul sekali untuk tiap HP
 @Composable
 fun AdminCard() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("vycode", 0) }
     var card by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(cardTick) {
         while (true) {
             if (card == null) card = withContext(Dispatchers.IO) {
                 runCatching {
@@ -58,7 +61,7 @@ fun AdminCard() {
                         .firstOrNull { it.optBoolean("popup") && it.optLong("id") > prefs.getLong("cardSeen", 0) }
                 }.getOrNull()
             }
-            delay(60000)
+            delay(30000)
         }
     }
     val n = card ?: return

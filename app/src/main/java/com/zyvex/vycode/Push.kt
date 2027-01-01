@@ -20,7 +20,7 @@ class PushService : FirebaseMessagingService() {
         val title = data["title"] ?: return
         val body = data["body"] ?: ""
         val id = when (data["type"]) {
-            "news" -> { prefs.edit().putLong("notifiedNews", data["id"]?.toLongOrNull() ?: 0).apply(); 20 }
+            "news" -> { cardTick++; prefs.edit().putLong("notifiedNews", data["id"]?.toLongOrNull() ?: 0).apply(); 20 }
             "warning" -> 21
             "follow" -> 23
             else -> 1000 + (data["club"]?.toIntOrNull() ?: 0)

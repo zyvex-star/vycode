@@ -31,8 +31,9 @@ internal fun AlertDialog(
     val pop = remember { Animatable(1.12f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = .75f, stiffness = 500f)) }
     val line = Muted.copy(alpha = .3f)
+    BlurBehind()
     Column(Modifier.widthIn(max = 320.dp).fillMaxWidth().graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-        .clip(RoundedCornerShape(16.dp)).background(containerColor), horizontalAlignment = Alignment.CenterHorizontally) {
+        .clip(RoundedCornerShape(16.dp)).background(if (Options.glass) Solid else containerColor).glassEdge(RoundedCornerShape(16.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f, false).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             title?.invoke()
             if (text != null) Box(Modifier.padding(top = 10.dp)) { text() }

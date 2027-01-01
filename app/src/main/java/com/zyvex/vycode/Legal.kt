@@ -24,7 +24,7 @@ import java.net.URL
 @Composable
 fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     T(title.uppercase(), 12, Muted, m = Modifier.padding(start = 32.dp, top = 22.dp, bottom = 6.dp))
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muted.copy(alpha = .25f)),
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muted.copy(alpha = .25f)).glassEdge(RoundedCornerShape(14.dp)),
         Arrangement.spacedBy(1.dp), content = content)
 }
 

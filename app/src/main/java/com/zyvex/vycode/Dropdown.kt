@@ -23,7 +23,7 @@ fun Dropdown(name: String, options: List<String>, selected: Int, select: (Int) -
                 T(if (open) "▴" else "▾", 13, Orange)
             }
             DropdownMenu(open, { open = false }, Modifier.widthIn(min = 200.dp).heightIn(max = 360.dp),
-                shape = RoundedCornerShape(14.dp), containerColor = Panel, border = BorderStroke(1.dp, Muted.copy(alpha = .35f))) {
+                shape = RoundedCornerShape(14.dp), containerColor = Solid, border = BorderStroke(1.dp, Muted.copy(alpha = .35f))) {
                 options.forEachIndexed { i, option ->
                     Row(Modifier.fillMaxWidth().tap { open = false; select(i) }.padding(16.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         T(option, 14, if (i == selected) Orange else Fg, i == selected, Modifier.weight(1f))
